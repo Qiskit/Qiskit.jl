@@ -177,4 +177,24 @@
         @test_throws ArgumentError qc.unitary([0 1; 1 0], [4])
         @test_throws ArgumentError qc.unitary([0 1; 1 0], 4)
     end
+
+    @testset "Unbound parameters" begin
+        # Gate application only takes concrete parameters through the Julia
+        # interface, so an unbound parameter cannot be attached to an
+        # instruction from here yet.  Check the conversion directly: a symbol
+        # has to come back `missing` rather than a NaN that looks like a value.
+        theta = Qiskit.C.LibQiskit.qk_param_new_symbol("theta")
+        try
+            @test ismissing(Qiskit.C._param_as_float(theta))
+        finally
+            Qiskit.C.LibQiskit.qk_param_free(theta)
+        end
+
+        angle = Qiskit.C.LibQiskit.qk_param_from_double(0.75)
+        try
+            @test Qiskit.C._param_as_float(angle) == 0.75
+        finally
+            Qiskit.C.LibQiskit.qk_param_free(angle)
+        end
+    end
 end
