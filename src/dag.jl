@@ -88,8 +88,8 @@ A node in a [`DAGCircuit`](@ref), representing a single quantum operation.
 Available properties:
 
 - `name` - operation name (e.g. `"h"`, `"cx"`, `"measure"`)
-- `qubits` - qubit indices
-- `clbits` - classical bit indices
+- `qubits` - qubit indices (1-based)
+- `clbits` - classical bit indices (1-based)
 - `params` - gate parameters (empty for non-parametric operations)
 """
 struct DAGNode
@@ -100,6 +100,8 @@ struct DAGNode
     clbits::Vector{Int}
     params::Vector{Float64}
 end
+
+Base.eltype(::Type{DAGCircuit}) = DAGNode
 
 function Base.getproperty(node::DAGNode, sym::Symbol)
     if sym === :num_qubits
