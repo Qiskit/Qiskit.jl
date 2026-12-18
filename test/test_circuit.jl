@@ -179,22 +179,30 @@
     end
 
     @testset "Unbound parameters" begin
-        # Gate application only takes concrete parameters through the Julia
-        # interface, so an unbound parameter cannot be attached to an
-        # instruction from here yet.  Check the conversion directly: a symbol
-        # has to come back `missing` rather than a NaN that looks like a value.
+        # The idiomatic interface can't attach an unbound parameter yet, but the
+        # lower-level C API can.  Build U(theta, 0.5, 0.25) with a symbolic
+        # `theta` and read it back: the symbol must surface as `missing`, while
+        # the bound angles keep their values.
+        qc = QuantumCircuit(1, 0)
         theta = Qiskit.C.LibQiskit.qk_param_new_symbol("theta")
+        half = Qiskit.C.LibQiskit.qk_param_from_double(0.5)
+        quarter = Qiskit.C.LibQiskit.qk_param_from_double(0.25)
         try
-            @test ismissing(Qiskit.C._param_as_float(theta))
+            Qiskit.C.check_exit_code(
+                Qiskit.C.LibQiskit.qk_circuit_parameterized_gate(
+                    qc.ptr,
+                    Qiskit.C.LibQiskit.QkGate_U,
+                    UInt32[0],
+                    [theta, half, quarter],
+                ),
+            )
+            inst = qk_circuit_get_instruction(qc, 1)
+            @test inst.name == "u"
+            @test isequal(inst.params, [missing, 0.5, 0.25])
         finally
-            Qiskit.C.LibQiskit.qk_param_free(theta)
-        end
-
-        angle = Qiskit.C.LibQiskit.qk_param_from_double(0.75)
-        try
-            @test Qiskit.C._param_as_float(angle) == 0.75
-        finally
-            Qiskit.C.LibQiskit.qk_param_free(angle)
+            for p in (theta, half, quarter)
+                Qiskit.C.LibQiskit.qk_param_free(p)
+            end
         end
     end
 end

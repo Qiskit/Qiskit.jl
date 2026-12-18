@@ -69,7 +69,14 @@ function _param_as_float(p::Ptr{QkParam})::Union{Float64,Missing}
         value = Ref{Int64}(0)
         LibQiskit.qk_param_as_int(p, value)
         return Float64(value[])
+    elseif kind == LibQiskit.QkParamKind_ParameterExpression
+        # An expression whose symbols are all bound still evaluates to a real
+        # number, so only treat it as unbound when it comes back as NaN.
+        value = LibQiskit.qk_param_as_real(p)
+        return isnan(value) ? missing : value
     else
+        # Unknown: `qk_param_as_real` can panic on e.g. parameters defined on
+        # the Python side, so do not try to evaluate them.
         return missing
     end
 end
