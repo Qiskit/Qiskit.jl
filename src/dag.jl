@@ -98,7 +98,7 @@ struct DAGNode
     name::String
     qubits::Vector{Int}
     clbits::Vector{Int}
-    params::Vector{Float64}
+    params::Vector{Union{Float64,Missing}}
 end
 
 Base.eltype(::Type{DAGCircuit}) = DAGNode

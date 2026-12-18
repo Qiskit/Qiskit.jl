@@ -17,7 +17,7 @@ mutable struct CircuitInstruction
     name::String
     qubits::Vector{Int}
     clbits::Vector{Int}
-    params::Vector{Float64}
+    params::Vector{Union{Float64,Missing}}
 end
 
 function Base.getproperty(obj::CircuitInstruction, sym::Symbol)
@@ -58,6 +58,29 @@ function qk_circuit_num_instructions(qc::Ref{QkCircuit})::Int
     Int(LibQiskit.qk_circuit_num_instructions(qc))
 end
 
+# Turn an instruction parameter into a `Float64`.  Unbound (symbolic) parameters
+# have no numeric value, so report them as `missing` instead of a `NaN` that
+# silently looks like a real result.
+function _param_as_float(p::Ptr{QkParam})::Union{Float64,Missing}
+    kind = LibQiskit.qk_param_kind(p)
+    if kind == LibQiskit.QkParamKind_Real
+        return LibQiskit.qk_param_as_real(p)
+    elseif kind == LibQiskit.QkParamKind_Int
+        value = Ref{Int64}(0)
+        LibQiskit.qk_param_as_int(p, value)
+        return Float64(value[])
+    elseif kind == LibQiskit.QkParamKind_ParameterExpression
+        # An expression whose symbols are all bound still evaluates to a real
+        # number, so only treat it as unbound when it comes back as NaN.
+        value = LibQiskit.qk_param_as_real(p)
+        return isnan(value) ? missing : value
+    else
+        # Unknown: `qk_param_as_real` can panic on e.g. parameters defined on
+        # the Python side, so do not try to evaluate them.
+        return missing
+    end
+end
+
 # fill!(ref) must write one instruction into ref
 function _read_instruction(fill!)::CircuitInstruction
     inst_ref = Ref(LibQiskit.QkCircuitInstruction(C_NULL, C_NULL, C_NULL, C_NULL, 0, 0, 0))
@@ -66,7 +89,7 @@ function _read_instruction(fill!)::CircuitInstruction
     # Everything below reads memory owned by `inst`, which `qk_circuit_instruction_clear`
     # frees at the end of this function, so each read must make its own copy.
     param_ptrs = unsafe_wrap(Array, inst.params, inst.num_params)
-    params = map(LibQiskit.qk_param_as_real, param_ptrs)
+    params = map(_param_as_float, param_ptrs)
     retval = CircuitInstruction(
         unsafe_string(inst.name),
         # Widening `UInt32`->`Int` and the 0-based to 1-based shift both happen here.
