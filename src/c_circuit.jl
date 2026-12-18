@@ -58,21 +58,13 @@ function qk_circuit_num_instructions(qc::Ref{QkCircuit})::Int
     Int(LibQiskit.qk_circuit_num_instructions(qc))
 end
 
-function qk_circuit_get_instruction(qc::Ref{QkCircuit}, index::Integer)::CircuitInstruction
-    check_not_null(qc)
-    if !checkindex(Bool, Base.OneTo(qk_circuit_num_instructions(qc)), index)
-        throw(ArgumentError("Invalid instruction index"))
-    end
+# fill!(ref) must write one instruction into ref
+function _read_instruction(fill!)::CircuitInstruction
     inst_ref = Ref(LibQiskit.QkCircuitInstruction(C_NULL, C_NULL, C_NULL, C_NULL, 0, 0, 0))
-    index0 = index - 1
-    LibQiskit.qk_circuit_get_instruction(qc, index0, inst_ref)
+    fill!(inst_ref)
     inst = inst_ref[]
     # Everything below reads memory owned by `inst`, which `qk_circuit_instruction_clear`
-    # frees at the end of this function.  Each read must therefore materialize its own
-    # copy before then: `map` and the `Vector{Int}` constructors below do so eagerly, and
-    # `unsafe_string` copies.  Replacing any of them with something lazy (a `view`, a
-    # generator, or a bare `unsafe_wrap` that escapes) would leave `retval` pointing at
-    # freed memory.
+    # frees at the end of this function, so each read must make its own copy.
     param_ptrs = unsafe_wrap(Array, inst.params, inst.num_params)
     params = map(LibQiskit.qk_param_as_real, param_ptrs)
     retval = CircuitInstruction(
