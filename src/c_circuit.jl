@@ -17,7 +17,7 @@ mutable struct CircuitInstruction
     name::String
     qubits::Vector{Int}
     clbits::Vector{Int}
-    params::Vector{Float64}
+    params::Vector{Union{Float64,Missing}}
 end
 
 function Base.getproperty(obj::CircuitInstruction, sym::Symbol)
@@ -58,6 +58,29 @@ function qk_circuit_num_instructions(qc::Ref{QkCircuit})::Int
     Int(LibQiskit.qk_circuit_num_instructions(qc))
 end
 
+# Turn an instruction parameter into a `Float64`.  Unbound (symbolic) parameters
+# have no numeric value, so report them as `missing` instead of a `NaN` that
+# silently looks like a real result.
+function _param_as_float(p::Ptr{QkParam})::Union{Float64,Missing}
+    kind = LibQiskit.qk_param_kind(p)
+    if kind == LibQiskit.QkParamKind_Real
+        return LibQiskit.qk_param_as_real(p)
+    elseif kind == LibQiskit.QkParamKind_Int
+        value = Ref{Int64}(0)
+        LibQiskit.qk_param_as_int(p, value)
+        return Float64(value[])
+    elseif kind == LibQiskit.QkParamKind_ParameterExpression
+        # An expression whose symbols are all bound still evaluates to a real
+        # number, so only treat it as unbound when it comes back as NaN.
+        value = LibQiskit.qk_param_as_real(p)
+        return isnan(value) ? missing : value
+    else
+        # Unknown: `qk_param_as_real` can panic on e.g. parameters defined on
+        # the Python side, so do not try to evaluate them.
+        return missing
+    end
+end
+
 function qk_circuit_get_instruction(qc::Ref{QkCircuit}, index::Integer)::CircuitInstruction
     check_not_null(qc)
     if !checkindex(Bool, Base.OneTo(qk_circuit_num_instructions(qc)), index)
@@ -75,7 +98,7 @@ function qk_circuit_get_instruction(qc::Ref{QkCircuit}, index::Integer)::Circuit
     # freed memory.
     param_ptrs = unsafe_wrap(Array, inst.params, inst.num_params)
     params = map(param_ptrs) do p
-        LibQiskit.qk_param_as_real(p)
+        _param_as_float(p)
     end
     retval = CircuitInstruction(
         unsafe_string(inst.name),
