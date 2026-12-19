@@ -81,13 +81,19 @@ function _param_as_float(p::Ptr{QkParam})::Union{Float64,Missing}
     end
 end
 
-# fill!(ref) must write one instruction into ref
-function _read_instruction(fill!)::CircuitInstruction
+# Read one instruction into a `CircuitInstruction`.  `get_instruction!(ref)` must
+# write the instruction into `ref`, as the `qk_*_get_instruction` C functions do.
+function _read_instruction(get_instruction!)::CircuitInstruction
     inst_ref = Ref(LibQiskit.QkCircuitInstruction(C_NULL, C_NULL, C_NULL, C_NULL, 0, 0, 0))
-    fill!(inst_ref)
+    get_instruction!(inst_ref)
     inst = inst_ref[]
-    # Everything below reads memory owned by `inst`, which `qk_circuit_instruction_clear`
-    # frees at the end of this function, so each read must make its own copy.
+    # The C instruction owns all the memory it points to, and
+    # `qk_circuit_instruction_clear` frees it at the end of this function.  So
+    # every read below must copy eagerly: `map` over the parameter pointers,
+    # the `Vector{Int}` constructors for qubits and clbits, and `unsafe_string`
+    # for the name.  Replacing any of them with something lazy (a view, a
+    # generator, a bare `unsafe_wrap`) would leave `retval` pointing at freed
+    # memory.
     param_ptrs = unsafe_wrap(Array, inst.params, inst.num_params)
     params = map(_param_as_float, param_ptrs)
     retval = CircuitInstruction(

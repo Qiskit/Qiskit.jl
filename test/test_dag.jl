@@ -227,4 +227,35 @@
         fields(x) = (x.name, x.qubits, x.clbits, x.params)
         @test map(fields, nodes) == map(fields, collect(qc.data))
     end
+
+    @testset "Unbound parameters" begin
+        # Like the circuit test of the same name: build U(theta, 0.5, 0.25) with
+        # a symbolic `theta` through the C API, and check that the symbol shows
+        # up as `missing` in the node while the bound angles keep their values.
+        qc = QuantumCircuit(1, 0)
+        theta = Qiskit.C.LibQiskit.qk_param_new_symbol("theta")
+        half = Qiskit.C.LibQiskit.qk_param_from_double(0.5)
+        quarter = Qiskit.C.LibQiskit.qk_param_from_double(0.25)
+        try
+            Qiskit.C.check_exit_code(
+                Qiskit.C.LibQiskit.qk_circuit_parameterized_gate(
+                    qc.ptr,
+                    Qiskit.C.LibQiskit.QkGate_U,
+                    UInt32[0],
+                    [theta, half, quarter],
+                ),
+            )
+            nodes = collect(DAGCircuit(qc))
+            @test eltype(nodes) == DAGNode
+            @test length(nodes) == 1
+            @test nodes[1].name == "u"
+            @test nodes[1].params isa Vector{Union{Float64,Missing}}
+            @test isequal(nodes[1].params, [missing, 0.5, 0.25])
+            @test nodes[1].num_params == 3
+        finally
+            for p in (theta, half, quarter)
+                Qiskit.C.LibQiskit.qk_param_free(p)
+            end
+        end
+    end
 end
