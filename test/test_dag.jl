@@ -51,6 +51,9 @@
         @test qc2.num_clbits == qc.num_clbits
         @test qc2.num_instructions == qc.num_instructions
 
+        # The round trip returns nodes in topological order, with ties broken by qubits
+        # and then clbits rather than by insertion order.  `names1 == names2` holds only
+        # because `rz`, which shares no wires with `h` and `cx`, sorts after them.
         names1 = [inst.name for inst in qc.data]
         names2 = [inst.name for inst in qc2.data]
         @test names1 == names2
