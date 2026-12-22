@@ -53,5 +53,5 @@ returns `nothing`.
 ```
 
 ```@autodocs
-Modules = [Qiskit, Qiskit.Operations]
+Modules = [Qiskit, Qiskit.C, Qiskit.Operations]
 ```

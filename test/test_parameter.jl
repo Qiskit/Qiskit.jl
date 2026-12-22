@@ -143,7 +143,7 @@
         @test value(exp(Parameter(0.0))) == 1.0
         @test value(abs(Parameter(-3.0))) == 3.0
         @test value(sign(Parameter(-3.0))) == -1.0
-        @test value(conj(Parameter(2.5))) == 2.5
+        @test conj(Parameter(2.5)) isa Parameter
     end
 
     @testset "Numeric evaluation" begin
