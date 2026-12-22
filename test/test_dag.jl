@@ -233,32 +233,20 @@
 
     @testset "Unbound parameters" begin
         # Like the circuit test of the same name: build U(theta, 0.5, 0.25) with
-        # a symbolic `theta` through the C API, and check that the symbol shows
-        # up as `missing` in the node while the bound angles keep their values.
+        # a symbolic `theta`, and check that the symbol shows up as a `Parameter`
+        # in the node while the bound angles keep their values.
         qc = QuantumCircuit(1, 0)
-        theta = Qiskit.C.LibQiskit.qk_param_new_symbol("theta")
-        half = Qiskit.C.LibQiskit.qk_param_from_double(0.5)
-        quarter = Qiskit.C.LibQiskit.qk_param_from_double(0.25)
-        try
-            Qiskit.C.check_exit_code(
-                Qiskit.C.LibQiskit.qk_circuit_parameterized_gate(
-                    qc.ptr,
-                    Qiskit.C.LibQiskit.QkGate_U,
-                    UInt32[0],
-                    [theta, half, quarter],
-                ),
-            )
-            nodes = collect(DAGCircuit(qc))
-            @test eltype(nodes) == DAGNode
-            @test length(nodes) == 1
-            @test nodes[1].name == "u"
-            @test nodes[1].params isa Vector{Union{Float64,Missing}}
-            @test isequal(nodes[1].params, [missing, 0.5, 0.25])
-            @test nodes[1].num_params == 3
-        finally
-            for p in (theta, half, quarter)
-                Qiskit.C.LibQiskit.qk_param_free(p)
-            end
-        end
+        theta = Parameter("theta")
+        qc.u(theta, 0.5, 0.25, 1)
+        nodes = collect(DAGCircuit(qc))
+        @test eltype(nodes) == DAGNode
+        @test length(nodes) == 1
+        @test nodes[1].name == "u"
+        @test nodes[1].params isa Vector{Union{Float64,Parameter,Missing}}
+        @test nodes[1].params[1] isa Parameter
+        @test nodes[1].params[1] == theta
+        @test string(nodes[1].params[1]) == "theta"
+        @test nodes[1].params[2:3] == [0.5, 0.25]
+        @test nodes[1].num_params == 3
     end
 end

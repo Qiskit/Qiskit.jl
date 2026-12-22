@@ -179,30 +179,19 @@
     end
 
     @testset "Unbound parameters" begin
-        # The idiomatic interface can't attach an unbound parameter yet, but the
-        # lower-level C API can.  Build U(theta, 0.5, 0.25) with a symbolic
-        # `theta` and read it back: the symbol must surface as `missing`, while
-        # the bound angles keep their values.
+        # Build U(theta, 0.5, 0.25) with a symbolic `theta` and read it back: the
+        # unbound symbol surfaces as a `Parameter`, while the bound angles keep
+        # their values.
         qc = QuantumCircuit(1, 0)
-        theta = Qiskit.C.LibQiskit.qk_param_new_symbol("theta")
-        half = Qiskit.C.LibQiskit.qk_param_from_double(0.5)
-        quarter = Qiskit.C.LibQiskit.qk_param_from_double(0.25)
-        try
-            Qiskit.C.check_exit_code(
-                Qiskit.C.LibQiskit.qk_circuit_parameterized_gate(
-                    qc.ptr,
-                    Qiskit.C.LibQiskit.QkGate_U,
-                    UInt32[0],
-                    [theta, half, quarter],
-                ),
-            )
-            inst = qk_circuit_get_instruction(qc, 1)
-            @test inst.name == "u"
-            @test isequal(inst.params, [missing, 0.5, 0.25])
-        finally
-            for p in (theta, half, quarter)
-                Qiskit.C.LibQiskit.qk_param_free(p)
-            end
-        end
+        theta = Parameter("theta")
+        qc.u(theta, 0.5, 0.25, 1)
+        inst = qk_circuit_get_instruction(qc, 1)
+        @test inst.name == "u"
+        @test inst.params isa Vector{Union{Float64,Parameter,Missing}}
+        @test inst.params[1] isa Parameter
+        @test inst.params[1] == theta
+        @test string(inst.params[1]) == "theta"
+        @test inst.params[2:3] == [0.5, 0.25]
+        @test inst.num_params == 3
     end
 end
