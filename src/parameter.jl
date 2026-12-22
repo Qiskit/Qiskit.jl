@@ -10,67 +10,8 @@
 # copyright notice, and modified files need to carry a notice indicating
 # that they have been altered from the originals.
 
-import .C: QkParam, LibQiskit
+import .C: QkParam, LibQiskit, Parameter, qk_param_copy, qk_param_str, qk_param_equal
 using .C
-
-"""
-    Parameter
-
-Represents a circuit parameter which may hold real, complex, or symbolic values.
-
-# Constructors
-
-- `Parameter(name::String)` — create a symbolic parameter with the given name.
-- `Parameter(value::Real)` — create a parameter holding a real number.
-- `Parameter(value::Complex)` — create a parameter holding a complex number.
-
-# Examples
-
-```julia
-theta = Parameter(\"θ\")
-phi = Parameter(\"φ\")
-expr = 2 * theta + sin(phi)
-qc.rz(theta, 1)
-```
-"""
-mutable struct Parameter
-    ptr::Ptr{QkParam}
-
-    function Parameter(name::String)
-        ptr = qk_param_new_symbol(name)
-        p = new(ptr)
-        finalizer(qk_param_free, p)
-        p
-    end
-
-    function Parameter(value::Real)
-        ptr = qk_param_from_double(Float64(value))
-        p = new(ptr)
-        finalizer(qk_param_free, p)
-        p
-    end
-
-    function Parameter(value::Complex)
-        ptr = qk_param_from_complex(ComplexF64(value))
-        p = new(ptr)
-        finalizer(qk_param_free, p)
-        p
-    end
-
-    function Parameter(ptr::Ptr{QkParam})
-        p = new(ptr)
-        finalizer(qk_param_free, p)
-        p
-    end
-end
-
-function qk_param_free(p::Parameter)::Nothing
-    if p.ptr != C_NULL
-        LibQiskit.qk_param_free(p.ptr)
-        p.ptr = C_NULL
-    end
-    nothing
-end
 
 function Base.copy(p::Parameter)::Parameter
     Parameter(qk_param_copy(p.ptr))
@@ -90,6 +31,16 @@ end
 
 function Base.:(==)(a::Parameter, b::Parameter)::Bool
     qk_param_equal(a.ptr, b.ptr)
+end
+
+# Consistent with `==`: equal parameters have equal hashes, so `Parameter`s can
+# be used in a `Dict` or a `Set`.  Parameters with a value hash that value
+# (`+ 0.0` maps `-0.0` to `0.0`, which compare equal).  Unbound ones all share
+# a hash: we have no way to ask for their symbols, and hashing their string
+# would be wrong if two equal expressions can print differently.
+function Base.hash(p::Parameter, h::UInt)
+    value = as_real(p)
+    ismissing(value) ? hash(:Parameter, h) : hash(value + 0.0, h)
 end
 
 # Binop helpers
@@ -160,13 +111,12 @@ Base.log(a::Parameter) = _param_unop(a, qk_param_log)
 Base.exp(a::Parameter) = _param_unop(a, qk_param_exp)
 
 """
-    as_real(p::Parameter) -> Float64
+    as_real(p::Parameter) -> Union{Float64,Missing}
 
-Attempt to cast the parameter as a `Float64`. Returns `NaN` if the parameter
-contains unbound symbolic variables.
+Return the value of the parameter as a `Float64`, or `missing` if it contains
+unbound symbolic variables (or is of a kind that has no numeric value). This
+matches how `qk_circuit_get_instruction` reports unbound parameters.
 """
-function as_real(p::Parameter)::Float64
-    qk_param_as_real(p.ptr)
-end
+as_real(p::Parameter)::Union{Float64,Missing} = C._param_as_float(p.ptr)
 
 export Parameter, as_real

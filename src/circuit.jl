@@ -132,15 +132,15 @@ function _apply_gate(qc::QuantumCircuit, gate, num_qubits::Int, num_params::Int,
     if all(p -> isa(p, Real), param_args)
         params = collect(Float64, param_args)
         qk_circuit_gate(qc, gate, qubits, params)
-    elseif all(p -> isa(p, Parameter), param_args)
-        param_ptrs = Ptr{QkParam}[p.ptr for p in param_args]
-        qk_circuit_parameterized_gate(qc, gate, qubits, param_ptrs)
+    elseif all(p -> isa(p, Union{Real,Parameter}), param_args)
+        # Mixed arguments, e.g. `qc.u(theta, 0.5, 0.25, 1)`: wrap the real values.
+        params = Parameter[p isa Parameter ? p : Parameter(p) for p in param_args]
+        GC.@preserve params begin
+            param_ptrs = Ptr{QkParam}[p.ptr for p in params]
+            qk_circuit_parameterized_gate(qc, gate, qubits, param_ptrs)
+        end
     else
-        throw(
-            ArgumentError(
-                "Gate parameters must be all real numbers or all Parameter objects",
-            ),
-        )
+        throw(ArgumentError("Gate parameters must be real numbers or Parameter objects"))
     end
     return nothing
 end
@@ -478,7 +478,7 @@ end
 qk_circuit_gate(qc::QuantumCircuit, args...)::Nothing = qk_circuit_gate(qc.ptr, args...)
 
 qk_circuit_parameterized_gate(qc::QuantumCircuit, args...)::Nothing =
-    qk_circuit_parameterized_gate(qc.ptr, args...; offset=qc.offset)
+    qk_circuit_parameterized_gate(qc.ptr, args...)
 
 qk_circuit_measure(qc::QuantumCircuit, qubit::Integer, clbit::Integer)::Nothing =
     qk_circuit_measure(qc.ptr, qubit, clbit)

@@ -20,11 +20,11 @@ libdir = joinpath(@__DIR__, "..", "lib")
 include(joinpath(libdir, "LibQiskit.jl"))
 
 include("c_exit_code.jl")
+include("c_param.jl")
 include("c_circuit.jl")
 include("c_target.jl")
 include("c_transpile.jl")
 include("c_observable.jl")
-include("c_param.jl")
 include("c_dag.jl")
 
 end # module C

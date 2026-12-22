@@ -12,8 +12,51 @@
 
 import .LibQiskit: QkParam
 
+"""
+    Parameter
+
+Represents a circuit parameter which may hold real, complex, or symbolic values.
+
+The type lives in `Qiskit.C` (and is re-exported by `Qiskit`) because
+`CircuitInstruction` holds `Parameter`s for unbound instruction parameters.
+Arithmetic and the other methods are defined in `parameter.jl`.
+
+# Constructors
+
+- `Parameter(name::String)` — create a symbolic parameter with the given name.
+- `Parameter(value::Real)` — create a parameter holding a real number.
+- `Parameter(value::Complex)` — create a parameter holding a complex number.
+
+# Examples
+
+```julia
+theta = Parameter("θ")
+phi = Parameter("φ")
+expr = 2 * theta + sin(phi)
+qc.rz(theta, 1)
+```
+"""
+mutable struct Parameter
+    ptr::Ptr{QkParam}
+
+    # Takes ownership of `ptr`: it is freed when the `Parameter` is collected.
+    function Parameter(ptr::Ptr{QkParam})
+        p = new(ptr)
+        finalizer(qk_param_free, p)
+        p
+    end
+end
+
 function qk_param_free(param::Ptr{QkParam})::Nothing
     LibQiskit.qk_param_free(param)
+    nothing
+end
+
+function qk_param_free(p::Parameter)::Nothing
+    if p.ptr != C_NULL
+        LibQiskit.qk_param_free(p.ptr)
+        p.ptr = C_NULL
+    end
     nothing
 end
 
@@ -55,6 +98,46 @@ function qk_param_copy(param::Ptr{QkParam})::Ptr{QkParam}
         throw(ErrorException("Failed to copy parameter."))
     end
     ptr
+end
+
+Parameter(name::String) = Parameter(qk_param_new_symbol(name))
+Parameter(value::Real) = Parameter(qk_param_from_double(Float64(value)))
+Parameter(value::Complex) = Parameter(qk_param_from_complex(ComplexF64(value)))
+
+# Turn a parameter into a `Float64`.  Unbound (symbolic) parameters have no
+# numeric value, so report them as `missing` instead of a `NaN` that silently
+# looks like a real result.
+function _param_as_float(p::Ptr{QkParam})::Union{Float64,Missing}
+    kind = LibQiskit.qk_param_kind(p)
+    if kind == LibQiskit.QkParamKind_Real
+        return LibQiskit.qk_param_as_real(p)
+    elseif kind == LibQiskit.QkParamKind_Int
+        value = Ref{Int64}(0)
+        LibQiskit.qk_param_as_int(p, value)
+        return Float64(value[])
+    elseif kind == LibQiskit.QkParamKind_ParameterExpression
+        # An expression whose symbols are all bound still evaluates to a real
+        # number, so only treat it as unbound when it comes back as NaN.
+        value = LibQiskit.qk_param_as_real(p)
+        return isnan(value) ? missing : value
+    else
+        # Unknown: `qk_param_as_real` can panic on e.g. parameters defined on
+        # the Python side, so do not try to evaluate them.
+        return missing
+    end
+end
+
+# Read an instruction parameter as returned by `qk_circuit_get_instruction`:
+# a `Float64` when it has a value, a `Parameter` (an independent copy, since the
+# instruction frees its own) when it is an unbound expression, and `missing`
+# when its kind is unknown (so we cannot safely call `qk_param_*` on it).
+function _read_param(p::Ptr{QkParam})::Union{Float64,Parameter,Missing}
+    value = _param_as_float(p)
+    if ismissing(value) &&
+       LibQiskit.qk_param_kind(p) == LibQiskit.QkParamKind_ParameterExpression
+        return Parameter(qk_param_copy(p))
+    end
+    return value
 end
 
 function qk_param_str(param::Ptr{QkParam})::String

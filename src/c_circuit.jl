@@ -13,11 +13,13 @@
 import .LibQiskit:
     QkGate, QkCircuit, QkDelayUnit, QkOpCount, QkOpCounts, QkParam, QkCircuitInstruction
 
+# `params` holds a `Float64` for each parameter with a value, a `Parameter` for
+# each unbound one, and `missing` for one of unknown kind.
 mutable struct CircuitInstruction
     name::String
     qubits::Vector{Int}
     clbits::Vector{Int}
-    params::Vector{Union{Float64,Missing}}
+    params::Vector{Union{Float64,Parameter,Missing}}
 end
 
 function Base.getproperty(obj::CircuitInstruction, sym::Symbol)
@@ -58,29 +60,6 @@ function qk_circuit_num_instructions(qc::Ref{QkCircuit})::Int
     Int(LibQiskit.qk_circuit_num_instructions(qc))
 end
 
-# Turn an instruction parameter into a `Float64`.  Unbound (symbolic) parameters
-# have no numeric value, so report them as `missing` instead of a `NaN` that
-# silently looks like a real result.
-function _param_as_float(p::Ptr{QkParam})::Union{Float64,Missing}
-    kind = LibQiskit.qk_param_kind(p)
-    if kind == LibQiskit.QkParamKind_Real
-        return LibQiskit.qk_param_as_real(p)
-    elseif kind == LibQiskit.QkParamKind_Int
-        value = Ref{Int64}(0)
-        LibQiskit.qk_param_as_int(p, value)
-        return Float64(value[])
-    elseif kind == LibQiskit.QkParamKind_ParameterExpression
-        # An expression whose symbols are all bound still evaluates to a real
-        # number, so only treat it as unbound when it comes back as NaN.
-        value = LibQiskit.qk_param_as_real(p)
-        return isnan(value) ? missing : value
-    else
-        # Unknown: `qk_param_as_real` can panic on e.g. parameters defined on
-        # the Python side, so do not try to evaluate them.
-        return missing
-    end
-end
-
 # Read one instruction into a `CircuitInstruction`.  `get_instruction!(ref)` must
 # write the instruction into `ref`, as the `qk_*_get_instruction` C functions do.
 function _read_instruction(get_instruction!)::CircuitInstruction
@@ -89,13 +68,14 @@ function _read_instruction(get_instruction!)::CircuitInstruction
     inst = inst_ref[]
     # The C instruction owns all the memory it points to, and
     # `qk_circuit_instruction_clear` frees it at the end of this function.  So
-    # every read below must copy eagerly: `map` over the parameter pointers,
-    # the `Vector{Int}` constructors for qubits and clbits, and `unsafe_string`
-    # for the name.  Replacing any of them with something lazy (a view, a
+    # every read below must copy eagerly: `map` over the parameter pointers
+    # (`_read_param` copies unbound ones with `qk_param_copy`), the
+    # `Vector{Int}` constructors for qubits and clbits, and `unsafe_string` for
+    # the name.  Replacing any of them with something lazy (a view, a
     # generator, a bare `unsafe_wrap`) would leave `retval` pointing at freed
     # memory.
     param_ptrs = unsafe_wrap(Array, inst.params, inst.num_params)
-    params = map(_param_as_float, param_ptrs)
+    params = map(_read_param, param_ptrs)
     retval = CircuitInstruction(
         unsafe_string(inst.name),
         # Widening `UInt32`->`Int` and the 0-based to 1-based shift both happen here.
@@ -152,8 +132,7 @@ function qk_circuit_parameterized_gate(
     qc::Ref{QkCircuit},
     gate::QkGate,
     qubits::AbstractVector{<:Integer},
-    params::AbstractVector{Ptr{QkParam}};
-    offset::Int=1,
+    params::AbstractVector{Ptr{QkParam}},
 )::Nothing
     check_not_null(qc)
     if length(qubits) != qk_gate_num_qubits(gate)
@@ -162,10 +141,10 @@ function qk_circuit_parameterized_gate(
     if length(params) != qk_gate_num_params(gate)
         throw(ArgumentError("Unexpected number of parameters for gate."))
     end
-    if !checkindex(Bool, range(offset, length=qk_circuit_num_qubits(qc)), qubits)
+    if !checkindex(Bool, Base.OneTo(qk_circuit_num_qubits(qc)), qubits)
         throw(ArgumentError("Invalid qubit index"))
     end
-    qubits0 = Vector{UInt32}(qubits .- offset)
+    qubits0 = Vector{UInt32}(qubits .- 1)
     check_exit_code(LibQiskit.qk_circuit_parameterized_gate(qc, gate, qubits0, params))
     nothing
 end

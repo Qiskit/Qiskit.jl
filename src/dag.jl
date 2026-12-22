@@ -90,7 +90,9 @@ Available properties:
 - `name` - operation name (e.g. `"h"`, `"cx"`, `"measure"`)
 - `qubits` - qubit indices (1-based)
 - `clbits` - classical bit indices (1-based)
-- `params` - gate parameters (empty for non-parametric operations)
+- `params` - gate parameters (empty for non-parametric operations): a `Float64`
+  for each parameter with a value, a `Parameter` for each unbound one,
+  and `missing` for one of unknown kind
 """
 struct DAGNode
     dag::DAGCircuit
@@ -98,7 +100,7 @@ struct DAGNode
     name::String
     qubits::Vector{Int}
     clbits::Vector{Int}
-    params::Vector{Union{Float64,Missing}}
+    params::Vector{Union{Float64,Parameter,Missing}}
 end
 
 Base.eltype(::Type{DAGCircuit}) = DAGNode
