@@ -66,3 +66,7 @@ ctx = create_context(headers, args, options)
 
 # run generator
 build!(ctx)
+
+# Second pass: the checked layer is generated from the bindings just written.
+include("checked.jl")
+generate_checked()

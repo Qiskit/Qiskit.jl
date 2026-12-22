@@ -2,13 +2,8 @@ module QiskitUnitfulExt
 
 import Unitful
 import Qiskit: QuantumCircuit, DelayInstructionClosure, delay!
-import Qiskit.C:
-    qk_circuit_delay,
-    QkDelayUnit_S,
-    QkDelayUnit_MS,
-    QkDelayUnit_US,
-    QkDelayUnit_NS,
-    QkDelayUnit_PS
+import Qiskit.LibQiskitChecked:
+    QkDelayUnit_S, QkDelayUnit_MS, QkDelayUnit_US, QkDelayUnit_NS, QkDelayUnit_PS
 
 """
     delay!(qc::QuantumCircuit, qubit::Integer, duration::Unitful.Time)::QuantumCircuit
@@ -45,8 +40,7 @@ function delay!(qc::QuantumCircuit, qubit::Integer, duration::Unitful.Time)::Qua
         throw(ArgumentError("unsupported Unitful duration unit: $(u)"))
     end
 
-    qk_circuit_delay(qc, qubit, val, qk_unit)
-    return qc
+    return delay!(qc, qubit, val, qk_unit)
 end
 
 # Property-style sugar forwards to the canonical `delay!` but returns `nothing`.

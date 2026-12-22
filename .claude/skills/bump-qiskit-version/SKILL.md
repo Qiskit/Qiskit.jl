@@ -115,7 +115,7 @@ release being crossed, not only the target: they are per-release, so a
 - Enum variants returned from C. Additive in principle, but a variant the
   `@cenum` cannot name is still a latent bug. `QkExitCode` gains variants
   most releases and is already handled: `check_exit_code` in
-  `src/c_exit_code.jl` falls through to a generic message.
+  `src/exit_code.jl` falls through to a generic message.
 
 Skip the signature and layout diffing. That work exists to find breaking
 changes, which the upstream guarantee now covers. If the guarantee turns
@@ -138,7 +138,10 @@ Four edits, in this order.
    `Pkg.update("Qiskit_jll")`: with a package named positionally, `Pkg`
    defaults to `PRESERVE_ALL` and allows only that package to move, which
    fails to resolve when the new JLL requires a different `Python_jll`.
-3. `cd gen && julia --project=. generator.jl` — rewrites `lib/LibQiskit.jl`.
+3. `cd gen && julia --project=. generator.jl` — rewrites `lib/LibQiskit.jl`,
+   then `lib/LibQiskitChecked.jl` from it (via `gen/checked.jl`). If
+   `checked.jl` stops with an error, a new header broke a convention its
+   rules rely on; extend the rules there, never by hand-editing `lib/`.
 4. Root `Project.toml` — the bound chosen under "Choosing the compat
    bound", which may be wider than the one in `gen/`.
 
@@ -184,7 +187,7 @@ unmentioned in the notes.
 New enum variants are additive, but check which direction they travel. A
 variant *returned* from C that the `@cenum` cannot name is a latent bug.
 `QkExitCode` gains variants most releases and is already handled —
-`check_exit_code` in `src/c_exit_code.jl` falls through to a generic message
+`check_exit_code` in `src/exit_code.jl` falls through to a generic message
 for codes it does not name.
 
 Weight everything by what the porcelain actually uses. `src/` and `ext/`
@@ -200,7 +203,8 @@ for each function the notes mention. A changed meaning matters where `src/`
 relies on the old one.
 
 A function that exists only as a raw binding, with nothing in `src/` calling
-it, is a hazard for the `Qiskit.C` escape hatch rather than a package bug.
+it, is a hazard for users of `Qiskit.LibQiskitChecked` rather than a package
+bug.
 
 ## Choosing the compat bound
 

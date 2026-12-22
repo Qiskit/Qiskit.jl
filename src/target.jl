@@ -10,18 +10,6 @@
 # copyright notice, and modified files need to carry a notice indicating
 # that they have been altered from the originals.
 
-import .C:
-    QkTargetEntry,
-    qk_target_entry_free,
-    qk_target_entry_num_properties,
-    qk_target_entry_add_property
-import .C:
-    QkTarget,
-    qk_target_free,
-    qk_target_num_qubits,
-    qk_target_num_instructions,
-    qk_target_add_instruction
-
 """
     TargetEntry
 
@@ -34,14 +22,13 @@ Available properties:
 mutable struct TargetEntry
     ptr::Ptr{QkTargetEntry}
     function TargetEntry(entry::Ptr{QkTargetEntry})
-        check_not_null(entry)
-        target_entry = new(entry)
+        target_entry = new(_check_not_null(entry))
         finalizer(qk_target_entry_free, target_entry)
         target_entry
     end
 end
 
-function qk_target_entry_free(obj::TargetEntry)::Nothing
+function LibQiskit.qk_target_entry_free(obj::TargetEntry)::Nothing
     if obj.ptr != C_NULL
         qk_target_entry_free(obj.ptr)
         obj.ptr = C_NULL
@@ -49,25 +36,21 @@ function qk_target_entry_free(obj::TargetEntry)::Nothing
     nothing
 end
 
+Base.unsafe_convert(::Type{Ptr{QkTargetEntry}}, obj::TargetEntry) = _check_not_null(obj.ptr)
+
 target_entry_gate(operation::QkGate)::TargetEntry =
-    TargetEntry(LibQiskit.qk_target_entry_new(operation))
+    TargetEntry(qk_target_entry_new(operation))
 
-target_entry_measure()::TargetEntry = TargetEntry(LibQiskit.qk_target_entry_new_measure())
+target_entry_measure()::TargetEntry = TargetEntry(qk_target_entry_new_measure())
 
-target_entry_reset()::TargetEntry = TargetEntry(LibQiskit.qk_target_entry_new_reset())
+target_entry_reset()::TargetEntry = TargetEntry(qk_target_entry_new_reset())
 
 function target_entry_fixed(operation::QkGate, params::AbstractVector{<:Real})::TargetEntry
     if length(params) != qk_gate_num_params(operation)
         throw(ArgumentError("Unexpected number of parameters for gate."))
     end
-    TargetEntry(LibQiskit.qk_target_entry_new_fixed(operation, params, C_NULL))
+    TargetEntry(qk_target_entry_new_fixed(operation, collect(Float64, params), C_NULL))
 end
-
-qk_target_entry_num_properties(obj::TargetEntry)::Int =
-    qk_target_entry_num_properties(obj.ptr)
-
-qk_target_entry_add_property(target_entry::TargetEntry, args...) =
-    qk_target_entry_add_property(target_entry.ptr, args...)
 
 function Base.propertynames(obj::TargetEntry; private::Bool=false)
     union(fieldnames(typeof(obj)), (:num_properties,))
@@ -75,7 +58,7 @@ end
 
 function Base.getproperty(obj::TargetEntry, sym::Symbol)
     if sym === :num_properties
-        return qk_target_entry_num_properties(obj)
+        return Int(qk_target_entry_num_properties(obj))
     else
         return getfield(obj, sym)
     end
@@ -85,7 +68,7 @@ function Base.show(io::IO, obj::TargetEntry)
     if obj.ptr == C_NULL
         print(io, "TargetEntry(NULL)")
     else
-        print(io, "TargetEntry(; $(qk_target_entry_num_properties(obj)) properties)")
+        print(io, "TargetEntry(; $(obj.num_properties) properties)")
     end
 end
 
@@ -93,7 +76,7 @@ function Base.show(io::IO, ::MIME"text/plain", obj::TargetEntry)
     if obj.ptr == C_NULL
         print(io, "TargetEntry(NULL)")
     else
-        print(io, "TargetEntry\n  properties: $(qk_target_entry_num_properties(obj))")
+        print(io, "TargetEntry\n  properties: $(obj.num_properties)")
     end
 end
 
@@ -117,21 +100,20 @@ mutable struct Target
     """
     function Target(num_qubits::Integer)
         num_qubits >= 0 || throw(ArgumentError("num_qubits must be non-negative."))
-        target = new(LibQiskit.qk_target_new(num_qubits))
+        target = new(qk_target_new(num_qubits))
         # Take ownership; it's our job to free it eventually
         finalizer(qk_target_free, target)
         target
     end
     function Target(ptr::Ptr{QkTarget})
-        check_not_null(ptr)
-        target = new(ptr)
+        target = new(_check_not_null(ptr))
         # Take ownership; it's our job to free it eventually
         finalizer(qk_target_free, target)
         target
     end
 end
 
-function qk_target_free(obj::Target)::Nothing
+function LibQiskit.qk_target_free(obj::Target)::Nothing
     if obj.ptr != C_NULL
         qk_target_free(obj.ptr)
         obj.ptr = C_NULL
@@ -139,14 +121,9 @@ function qk_target_free(obj::Target)::Nothing
     nothing
 end
 
-function Base.copy(obj::Target)::Target
-    check_not_null(obj.ptr)
-    Target(LibQiskit.qk_target_copy(obj.ptr))
-end
+Base.unsafe_convert(::Type{Ptr{QkTarget}}, obj::Target) = _check_not_null(obj.ptr)
 
-qk_target_num_qubits(obj::Target) = qk_target_num_qubits(obj.ptr)
-
-qk_target_num_instructions(obj::Target) = qk_target_num_instructions(obj.ptr)
+Base.copy(obj::Target)::Target = Target(qk_target_copy(obj))
 
 #qk_target_dt
 
@@ -173,9 +150,9 @@ end
 
 function Base.getproperty(obj::Target, sym::Symbol)
     if sym === :num_qubits
-        return qk_target_num_qubits(obj)
+        return Int(qk_target_num_qubits(obj))
     elseif sym === :num_instructions
-        return qk_target_num_instructions(obj)
+        return Int(qk_target_num_instructions(obj))
     else
         return getfield(obj, sym)
     end
@@ -185,10 +162,7 @@ function Base.show(io::IO, obj::Target)
     if obj.ptr == C_NULL
         print(io, "Target(NULL)")
     else
-        print(
-            io,
-            "Target($(qk_target_num_qubits(obj)); $(qk_target_num_instructions(obj)) instructions)",
-        )
+        print(io, "Target($(obj.num_qubits); $(obj.num_instructions) instructions)")
     end
 end
 
@@ -198,7 +172,7 @@ function Base.show(io::IO, ::MIME"text/plain", obj::Target)
     else
         print(
             io,
-            "Target with $(qk_target_num_qubits(obj)) qubits\n  instructions: $(qk_target_num_instructions(obj))",
+            "Target with $(obj.num_qubits) qubits\n  instructions: $(obj.num_instructions)",
         )
     end
 end
@@ -233,7 +207,7 @@ function add_property!(
     error::Real,
 )::TargetEntry
     check_entry_live(entry)
-    qk_target_entry_add_property(entry, qubits, duration, error)
+    qk_target_entry_add_property(entry, _c_indices(qubits), length(qubits), duration, error)
     return entry
 end
 
@@ -257,16 +231,16 @@ function add_instruction!(target::Target, entry::TargetEntry)::Target
     return target
 end
 
-function qk_target_add_instruction(target::Target, entry::TargetEntry)::Nothing
-    try
-        qk_target_add_instruction(target.ptr, entry.ptr)
-    finally
+function LibQiskit.qk_target_add_instruction(target::Target, entry::TargetEntry)
+    entry_ptr = _check_not_null(entry.ptr)
+    GC.@preserve target begin
+        target_ptr = Base.unsafe_convert(Ptr{QkTarget}, target)
         # Qiskit takes ownership of a valid entry whether or not the instruction is
-        # successfully added, so clear the pointer always to prevent the
-        # finalizer from freeing it a second time.
+        # successfully added, so clear the pointer to prevent the finalizer from
+        # freeing it a second time.
         entry.ptr = C_NULL
+        LibQiskit.qk_target_add_instruction(target_ptr, entry_ptr)
     end
-    nothing
 end
 
 #qk_target_update_property

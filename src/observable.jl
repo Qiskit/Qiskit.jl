@@ -10,8 +10,6 @@
 # copyright notice, and modified files need to carry a notice indicating
 # that they have been altered from the originals.
 
-import .C: qk_obs_free, qk_obs_num_terms, qk_obs_num_qubits, qk_obs_zero, qk_obs_len, QkObs
-
 """
     SparseObservable
 
@@ -26,20 +24,14 @@ mutable struct SparseObservable
     Construct an empty `SparseObservable` on `n` qubits.
     """
     function SparseObservable(n::Integer)
+        n >= 0 || throw(ArgumentError("n must be non-negative."))
         obs = new(qk_obs_zero(n))
         finalizer(qk_obs_free, obs)
         obs
     end
 end
 
-function check_not_null(qc::Ptr{QkObs})::Nothing
-    if qc == C_NULL
-        throw(ArgumentError("Ptr{QkObs} is NULL."))
-    end
-    nothing
-end
-
-function qk_obs_free(obs::SparseObservable)::Nothing
+function LibQiskit.qk_obs_free(obs::SparseObservable)::Nothing
     if obs.ptr != C_NULL
         qk_obs_free(obs.ptr)
         obs.ptr = C_NULL
@@ -47,20 +39,7 @@ function qk_obs_free(obs::SparseObservable)::Nothing
     nothing
 end
 
-function qk_obs_num_terms(obs::SparseObservable)::Int
-    check_not_null(obs.ptr)
-    qk_obs_num_terms(obs.ptr)
-end
-
-function qk_obs_num_qubits(obs::SparseObservable)::Int
-    check_not_null(obs.ptr)
-    qk_obs_num_qubits(obs.ptr)
-end
-
-function qk_obs_len(obs::SparseObservable)::Int
-    check_not_null(obs.ptr)
-    qk_obs_len(obs.ptr)
-end
+Base.unsafe_convert(::Type{Ptr{QkObs}}, obs::SparseObservable) = _check_not_null(obs.ptr)
 
 function Base.show(io::IO, obs::SparseObservable)
     if obs.ptr == C_NULL

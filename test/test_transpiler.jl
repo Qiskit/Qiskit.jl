@@ -63,18 +63,14 @@
         show(io, transpile_result)
         @test contains(String(take!(io)), "TranspileResult")
 
-        qk_transpile_layout_free(transpile_result.layout)
+        finalize(transpile_result.layout)
         io = IOBuffer()
         show(io, transpile_result.layout)
         @test String(take!(io)) == "TranspileLayout(NULL)"
 
-        op_counts = qk_circuit_count_ops(transpile_result.circuit)
-        @test length(op_counts) == 4
-        op_count_set = Set([name for (name, _) in op_counts])
-        @test op_count_set == Set(["sx", "ecr", "x", "rz"])
-        num_instructions = qk_circuit_num_instructions(transpile_result.circuit)
-        for i in 1:num_instructions
-            inst = qk_circuit_get_instruction(transpile_result.circuit, i)
+        op_counts = transpile_result.circuit.count_ops()
+        @test Set(keys(op_counts)) == Set(["sx", "ecr", "x", "rz"])
+        for inst in transpile_result.circuit.data
             if inst.name == "ecr"
                 @test inst.num_qubits == 2
                 @test inst.qubits[1] ∈ 1:num_qubits
@@ -112,7 +108,7 @@
         @test contains(output, "layout:")
 
         # TranspileLayout NULL path (after ownership is transferred)
-        qk_transpile_layout_free(result.layout)
+        finalize(result.layout)
         io = IOBuffer()
         show(io, result.layout)
         @test String(take!(io)) == "TranspileLayout(NULL)"
@@ -134,7 +130,9 @@
         @test contains(err.msg, "Insufficient qubits in target")
 
         # An exit code with no accompanying description still gets our own summary.
-        @test_throws "Index out of bounds." Qiskit.C.check_exit_code(QkExitCode_IndexError)
+        @test_throws "Index out of bounds." Qiskit.LibQiskitChecked.check_exit_code(
+            QkExitCode_IndexError,
+        )
     end
 
     @testset "TranspileOptions" begin
@@ -175,9 +173,9 @@
         @test_throws ArgumentError options.seed = true
         @test_throws ArgumentError options.unknown_property = 1
         # The internal struct can be read but not replaced, so validation can't be bypassed
-        @test options.options isa Qiskit.C.QkTranspileOptions
+        @test options.options isa Qiskit.LibQiskitChecked.QkTranspileOptions
         @test_throws ArgumentError options.options =
-            Qiskit.C.QkTranspileOptions(UInt8(99), Int64(7), 5.0)
+            Qiskit.LibQiskitChecked.QkTranspileOptions(UInt8(99), Int64(7), 5.0)
         @test options.optimization_level == 3
 
         io = IOBuffer()
@@ -201,9 +199,9 @@
         # Options can be passed to transpile as a positional argument
         target = Qiskit.Target(2)
         h_entry = Qiskit.target_entry_gate(QkGate_H)
-        qk_target_entry_add_property(h_entry, [1], 0.0, 0.0)
-        qk_target_entry_add_property(h_entry, [2], 0.0, 0.0)
-        qk_target_add_instruction(target, h_entry)
+        Qiskit.add_property!(h_entry, [1], 0.0, 0.0)
+        Qiskit.add_property!(h_entry, [2], 0.0, 0.0)
+        Qiskit.add_instruction!(target, h_entry)
 
         qc = QuantumCircuit(2)
         qc.h(1)

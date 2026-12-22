@@ -15,15 +15,15 @@ obs = SparseObservable(5)
 @test qk_obs_num_qubits(obs) == 5
 
 @testset "BitTerm labels" begin
-    @test qk_bitterm_label(QkBitTerm_X) == 'X'
-    @test qk_bitterm_label(QkBitTerm_Y) == 'Y'
-    @test qk_bitterm_label(QkBitTerm_Z) == 'Z'
-    @test qk_bitterm_label(QkBitTerm_Plus) == '+'
-    @test qk_bitterm_label(QkBitTerm_Minus) == '-'
-    @test qk_bitterm_label(QkBitTerm_Right) == 'r'
-    @test qk_bitterm_label(QkBitTerm_Left) == 'l'
-    @test qk_bitterm_label(QkBitTerm_Zero) == '0'
-    @test qk_bitterm_label(QkBitTerm_One) == '1'
+    @test Char(qk_bitterm_label(QkBitTerm_X)) == 'X'
+    @test Char(qk_bitterm_label(QkBitTerm_Y)) == 'Y'
+    @test Char(qk_bitterm_label(QkBitTerm_Z)) == 'Z'
+    @test Char(qk_bitterm_label(QkBitTerm_Plus)) == '+'
+    @test Char(qk_bitterm_label(QkBitTerm_Minus)) == '-'
+    @test Char(qk_bitterm_label(QkBitTerm_Right)) == 'r'
+    @test Char(qk_bitterm_label(QkBitTerm_Left)) == 'l'
+    @test Char(qk_bitterm_label(QkBitTerm_Zero)) == '0'
+    @test Char(qk_bitterm_label(QkBitTerm_One)) == '1'
 end
 
 @testset "Base.show" begin
@@ -43,7 +43,7 @@ end
 
     # NULL path
     obs5 = SparseObservable(5)
-    qk_obs_free(obs5)
+    finalize(obs5)
     io = IOBuffer()
     show(io, obs5)
     @test String(take!(io)) == "SparseObservable(NULL)"

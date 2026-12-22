@@ -130,7 +130,7 @@
         @test startswith(output, "DAGCircuit with 2 qubits, 1 clbits")
         @test contains(output, "nodes: 2")
 
-        qk_dag_free(dag)
+        finalize(dag)
         io = IOBuffer()
         show(io, dag)
         @test String(take!(io)) == "DAGCircuit(NULL)"
@@ -139,7 +139,7 @@
     @testset "Base.show text/plain NULL" begin
         qc = QuantumCircuit(2)
         dag = DAGCircuit(qc)
-        qk_dag_free(dag)
+        finalize(dag)
 
         io = IOBuffer()
         show(io, MIME"text/plain"(), dag)
@@ -203,18 +203,20 @@
         qc.cx(1, 2)
         qc.measure(1, 1)
 
-        dag_ptr = qk_circuit_to_dag(qc.ptr)
+        dag_ptr = qk_circuit_to_dag(qc)
         @test dag_ptr != C_NULL
         @test qk_dag_num_qubits(dag_ptr) == 2
         @test qk_dag_num_clbits(dag_ptr) == 1
         @test qk_dag_num_op_nodes(dag_ptr) == 3
 
-        order = qk_dag_topological_op_nodes(dag_ptr)
-        @test length(order) == 3
+        order = Vector{UInt32}(undef, 3)
+        qk_dag_topological_op_nodes(dag_ptr, order)
+        @test allunique(order)
 
         qc2_ptr = qk_dag_to_circuit(dag_ptr)
         @test qc2_ptr != C_NULL
 
+        qk_circuit_free(qc2_ptr)
         qk_dag_free(dag_ptr)
     end
 

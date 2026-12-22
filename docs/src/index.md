@@ -47,11 +47,20 @@ qc.measure(2, 2)
 convention, the `!` function returns `qc`, whereas the property-style form
 returns `nothing`.
 
+## Using the C API directly
+
+Parts of the C API without a Julia wrapper yet can be called through
+[`Qiskit.LibQiskitChecked`](@ref).
+
+```@docs
+Qiskit.LibQiskitChecked
+```
+
 ## API Reference
 
 ```@index
 ```
 
 ```@autodocs
-Modules = [Qiskit, Qiskit.C, Qiskit.Operations]
+Modules = [Qiskit, Qiskit.Operations]
 ```

@@ -10,13 +10,6 @@
 # copyright notice, and modified files need to carry a notice indicating
 # that they have been altered from the originals.
 
-import .C:
-    qk_transpile,
-    qk_transpile_layout_free,
-    QkTranspileLayout,
-    QkTranspileOptions,
-    QkTranspileResult
-
 """
     TranspileOptions(; optimization_level, seed, approximation_degree)
 
@@ -41,7 +34,7 @@ mutable struct TranspileOptions
         seed::Union{Integer,Nothing}=nothing,
         approximation_degree::Union{Real,Nothing}=nothing,
     )
-        obj = new(LibQiskit.qk_transpiler_default_options())
+        obj = new(qk_transpiler_default_options())
         # Go through `setproperty!` so that every value is validated
         optimization_level === nothing || (obj.optimization_level = optimization_level)
         seed === nothing || (obj.seed = seed)
@@ -141,21 +134,23 @@ reason about these permutations.
 mutable struct TranspileLayout
     ptr::Ptr{QkTranspileLayout}
     function TranspileLayout(ptr::Ptr{QkTranspileLayout})
-        check_not_null(ptr)
-        layout = new(ptr)
+        layout = new(_check_not_null(ptr))
         # Take ownership; it's our job to free it eventually
         finalizer(qk_transpile_layout_free, layout)
         layout
     end
 end
 
-function qk_transpile_layout_free(obj::TranspileLayout)::Nothing
+function LibQiskit.qk_transpile_layout_free(obj::TranspileLayout)::Nothing
     if obj.ptr != C_NULL
         qk_transpile_layout_free(obj.ptr)
         obj.ptr = C_NULL
     end
     nothing
 end
+
+Base.unsafe_convert(::Type{Ptr{QkTranspileLayout}}, obj::TranspileLayout) =
+    _check_not_null(obj.ptr)
 
 function Base.show(io::IO, obj::TranspileLayout)
     if obj.ptr == C_NULL
@@ -189,19 +184,6 @@ function Base.show(io::IO, ::MIME"text/plain", result::TranspileResult)
     show(io, result.layout)
 end
 
-function qk_transpile(
-    qc::QuantumCircuit,
-    target::Target,
-    options::Union{TranspileOptions,Nothing}=nothing,
-)::TranspileResult
-    # `QkTranspileOptions` must be wrapped in a `Ref` to be passed to C
-    opts = options === nothing ? Ptr{QkTranspileOptions}(C_NULL) : Ref(options.options)
-    result_ref = qk_transpile(qc.ptr, target.ptr, opts)
-    circuit = QuantumCircuit(result_ref[].circuit)
-    layout = TranspileLayout(result_ref[].layout)
-    return TranspileResult(circuit, layout)
-end
-
 """
     transpile(circuit, target, [options])
 
@@ -219,10 +201,18 @@ simultaneous multithreading. You can tune the number of threads with the
 `RAYON_NUM_THREADS` environment variable. For example, setting
 `RAYON_NUM_THREADS=4` would limit the thread pool to 4 threads.
 """
-transpile(
+function transpile(
     qc::QuantumCircuit,
     target::Target,
     options::Union{TranspileOptions,Nothing}=nothing,
-)::TranspileResult = qk_transpile(qc, target, options)
+)::TranspileResult
+    # A NULL `options` pointer tells the transpiler to use its own defaults.
+    opts = options === nothing ? Ptr{QkTranspileOptions}(C_NULL) : Ref(options.options)
+    result_ref = Ref(QkTranspileResult(C_NULL, C_NULL))
+    qk_transpile(qc, target, opts, result_ref)
+    circuit = QuantumCircuit(result_ref[].circuit)
+    layout = TranspileLayout(result_ref[].layout)
+    return TranspileResult(circuit, layout)
+end
 
 export TranspileLayout, TranspileOptions, TranspileResult, transpile

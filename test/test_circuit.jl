@@ -17,8 +17,9 @@
     @test qc.num_instructions == 0
     qc.rz(0.25, 4)
     qc.h(2)
-    qk_circuit_gate(qc, QkGate_XXPlusYY, [2, 3], [0.3, 0])
-    qk_circuit_delay(qc, 1, 1, QkDelayUnit_NS)
+    # No idiomatic wrapper exists for this gate, so call the C API (0-based).
+    qk_circuit_gate(qc, QkGate_XXPlusYY, UInt32[1, 2], [0.3, 0.0])
+    qc.delay(1, 1, QkDelayUnit_NS)
     qc.delay(2, 2.5, QkDelayUnit_US)
     qc.unitary([0 -im; im 0], [1])
     qc.barrier()
@@ -47,11 +48,10 @@
         "measure" => 1,
         "reset" => 1,
     )
-    @test Dict(qk_circuit_count_ops(qc)) == expected_op_counts
     @test qc.count_ops() == expected_op_counts
-    @test qk_circuit_get_instruction(qc, 1).params == [0.25]
-    @test qk_circuit_get_instruction(qc, 3).params == [0.3, 0]
-    @test qk_circuit_get_instruction(qc, 3).qubits == [2, 3]
+    @test qc.data[1].params == [0.25]
+    @test qc.data[3].params == [0.3, 0]
+    @test qc.data[3].qubits == [2, 3]
     qc_copy = copy(qc)
     @test qc_copy.num_qubits == qc.num_qubits
     @test qc_copy.num_clbits == qc.num_clbits
@@ -61,12 +61,15 @@
         qc = QuantumCircuit(4, 1)
         @test_throws ArgumentError qc.h(0)
         @test_throws ArgumentError qc.h(5)
-        @test_throws ArgumentError qk_circuit_unitary(qc, [0 1; 1 0], [5])
-        @test_throws ArgumentError qk_circuit_barrier(qc, [2, 3, 4, 5])
-        @test_throws ArgumentError qk_circuit_measure(qc, 5, 1)
-        @test_throws ArgumentError qk_circuit_measure(qc, 4, 2)
-        @test_throws ArgumentError qk_circuit_reset(qc, 5)
-        @test_throws ArgumentError qk_circuit_get_instruction(qc, 0)
+        @test_throws ArgumentError qc.unitary([0 1; 1 0], [5])
+        @test_throws ArgumentError qc.barrier(2, 3, 4, 5)
+        @test_throws ArgumentError qc.measure(5, 1)
+        @test_throws ArgumentError qc.measure(4, 2)
+        @test_throws ArgumentError qc.reset(5)
+        @test_throws ArgumentError qc.delay(5, 1.0, QkDelayUnit_NS)
+        @test_throws ArgumentError qc.delay(1, -1.0, QkDelayUnit_NS)
+        @test_throws BoundsError qc.data[0]
+        @test qc.num_instructions == 0
     end
 
     @testset "data is a 1-based AbstractVector" begin
@@ -113,7 +116,7 @@
 
         # NULL path (after explicit free)
         qc_freed = QuantumCircuit(3, 0)
-        qk_circuit_free(qc_freed)
+        finalize(qc_freed)
         io = IOBuffer()
         show(io, qc_freed)
         @test String(take!(io)) == "QuantumCircuit(NULL)"
@@ -171,7 +174,7 @@
         @test qc.num_instructions == 4
 
         # wrong matrix size throws
-        @test_throws ArgumentError qk_circuit_unitary(qc, [1 0; 0 1], [1, 2])
+        @test_throws ArgumentError qc.unitary([1 0; 0 1], [1, 2])
 
         # out-of-range qubit throws
         @test_throws ArgumentError qc.unitary([0 1; 1 0], [4])
@@ -185,7 +188,7 @@
         qc = QuantumCircuit(1, 0)
         theta = Parameter("theta")
         qc.u(theta, 0.5, 0.25, 1)
-        inst = qk_circuit_get_instruction(qc, 1)
+        inst = qc.data[1]
         @test inst.name == "u"
         @test inst.params isa Vector{Union{Float64,Parameter,Missing}}
         @test inst.params[1] isa Parameter
