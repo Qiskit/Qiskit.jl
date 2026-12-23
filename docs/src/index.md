@@ -50,9 +50,10 @@ returns `nothing`.
 ## Using the C API directly
 
 Parts of the C API without a Julia wrapper yet can be called through
-[`Qiskit.LibQiskit`](@ref).  Its functions take the same arguments as in C,
-so indices are 0-based.  The wrapper types can be passed in place of C
-pointers.
+[`Qiskit.LibQiskit`](@ref).  Its functions mirror C except in error handling:
+a failing exit code throws an exception, and an `error` out-parameter is
+dropped because its message goes into that exception.  Indices are 0-based, as
+in C.  The wrapper types can be passed in place of C pointers.
 
 ```julia
 using Qiskit
