@@ -10,8 +10,6 @@
 # copyright notice, and modified files need to carry a notice indicating
 # that they have been altered from the originals.
 
-import ..LibQiskit: QkExitCode
-
 # Append the C-provided description, when there is one, to our own summary of the
 # exit code.  The C string belongs to the caller; we only read it.
 function _throw_exit_code(error_string::Ptr{Cchar}, summary::AbstractString)
@@ -94,7 +92,3 @@ function check_exit_code(
 end
 
 export check_exit_code
-
-for s in instances(QkExitCode)
-    @eval import ..LibQiskit: $(Symbol(s))
-end

@@ -11,16 +11,16 @@
 # that they have been altered from the originals.
 
 
-@testset "LibQiskitChecked" begin
-    @testset "Functions that do not return an exit code are LibQiskit's" begin
-        @test qk_circuit_num_qubits === Qiskit.LibQiskit.qk_circuit_num_qubits
-        @test qk_circuit_new === Qiskit.LibQiskit.qk_circuit_new
-        @test QkGate_H === Qiskit.LibQiskit.QkGate_H
+@testset "LibQiskit" begin
+    @testset "Functions that do not return an exit code are LibQiskitUnchecked's" begin
+        @test qk_circuit_num_qubits === Qiskit.LibQiskitUnchecked.qk_circuit_num_qubits
+        @test qk_circuit_new === Qiskit.LibQiskitUnchecked.qk_circuit_new
+        @test QkGate_H === Qiskit.LibQiskitUnchecked.QkGate_H
     end
 
     @testset "A failing exit code throws" begin
         qc = QuantumCircuit(1, 0)
-        @test qk_circuit_unitary !== Qiskit.LibQiskit.qk_circuit_unitary
+        @test qk_circuit_unitary !== Qiskit.LibQiskitUnchecked.qk_circuit_unitary
         non_unitary = ComplexF64[1 1; 1 1]
         @test_throws "Matrix is not unitary." qk_circuit_unitary(
             qc,

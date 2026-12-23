@@ -70,7 +70,7 @@ creates work for releases that cannot break anything.
 `gen/` keeps the `~` form, naming the same version the root bound floors
 at. The two differ in form, not in version: `gen/generator.jl` reads the
 headers out of whatever `Qiskit_jll` resolves there, so the pin decides
-which version's symbols land in `lib/LibQiskit.jl`.
+which version's symbols land in `lib/LibQiskitUnchecked.jl`.
 
 Generate against the floor, never above it. Bindings generated against the
 floor stay correct on every later minor the root bound admits, since a
@@ -138,10 +138,11 @@ Four edits, in this order.
    `Pkg.update("Qiskit_jll")`: with a package named positionally, `Pkg`
    defaults to `PRESERVE_ALL` and allows only that package to move, which
    fails to resolve when the new JLL requires a different `Python_jll`.
-3. `cd gen && julia --project=. generator.jl` — rewrites `lib/LibQiskit.jl`,
-   then `lib/LibQiskitChecked.jl` from it (via `gen/checked.jl`). If
-   `checked.jl` stops with an error, a new header broke a convention its
-   rules rely on; extend the rules there, never by hand-editing `lib/`.
+3. `cd gen && julia --project=. generator.jl` — rewrites
+   `lib/LibQiskitUnchecked.jl`, then runs `gen/checked.jl` to rewrite
+   `lib/checked.jl` from it. If `gen/checked.jl` stops with an error, a new
+   header broke a convention its rules rely on; extend the rules there,
+   never by hand-editing `lib/`.
 4. Root `Project.toml` — the bound chosen under "Choosing the compat
    bound", which may be wider than the one in `gen/`.
 
@@ -177,7 +178,7 @@ unmentioned in the notes.
   `crates/cext/`. Classify each change — a `*mut`→`*const` relaxation or an
   added `mut` binding is ABI-neutral; a changed arity or type is not.
 - Layouts: compare `#[repr(C)]` struct and enum bodies, then intersect
-  against the `Qk*` types in `lib/LibQiskit.jl`. An appended struct field is
+  against the `Qk*` types in `lib/LibQiskitUnchecked.jl`. An appended struct field is
   the dangerous case.
 - Confirm against the shipped artifact once the JLL resolves. The headers at
   `Qiskit_jll.artifact_dir/include/qiskit/` (`types.h`, `funcs.h`;
@@ -203,7 +204,7 @@ for each function the notes mention. A changed meaning matters where `src/`
 relies on the old one.
 
 A function that exists only as a raw binding, with nothing in `src/` calling
-it, is a hazard for users of `Qiskit.LibQiskitChecked` rather than a package
+it, is a hazard for users of `Qiskit.LibQiskit` rather than a package
 bug.
 
 ## Choosing the compat bound

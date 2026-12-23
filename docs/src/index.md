@@ -50,10 +50,10 @@ returns `nothing`.
 ## Using the C API directly
 
 Parts of the C API without a Julia wrapper yet can be called through
-[`Qiskit.LibQiskitChecked`](@ref).
+[`Qiskit.LibQiskit`](@ref).
 
 ```@docs
-Qiskit.LibQiskitChecked
+Qiskit.LibQiskit
 ```
 
 ## API Reference

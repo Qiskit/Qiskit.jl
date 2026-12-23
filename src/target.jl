@@ -231,7 +231,9 @@ function add_instruction!(target::Target, entry::TargetEntry)::Target
     return target
 end
 
-function LibQiskit.qk_target_add_instruction(target::Target, entry::TargetEntry)
+# Extends the unchecked function, which returns the exit code for the checked
+# `qk_target_add_instruction` to report.
+function LibQiskitUnchecked.qk_target_add_instruction(target::Target, entry::TargetEntry)
     entry_ptr = _check_not_null(entry.ptr)
     GC.@preserve target begin
         target_ptr = Base.unsafe_convert(Ptr{QkTarget}, target)
@@ -239,7 +241,7 @@ function LibQiskit.qk_target_add_instruction(target::Target, entry::TargetEntry)
         # successfully added, so clear the pointer to prevent the finalizer from
         # freeing it a second time.
         entry.ptr = C_NULL
-        LibQiskit.qk_target_add_instruction(target_ptr, entry_ptr)
+        LibQiskitUnchecked.qk_target_add_instruction(target_ptr, entry_ptr)
     end
 end
 

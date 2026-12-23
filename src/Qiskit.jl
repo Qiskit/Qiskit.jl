@@ -14,16 +14,16 @@ module Qiskit
 
 using Compat
 
-include(joinpath(@__DIR__, "..", "lib", "LibQiskit.jl"))
+include(joinpath(@__DIR__, "..", "lib", "LibQiskitUnchecked.jl"))
 
 """
-    Qiskit.LibQiskitChecked
+    Qiskit.LibQiskit
 
-The Qiskit C API with exit codes checked.  Each `qk_*` function that returns a
-`QkExitCode` throws an exception instead when the code is not
+The Qiskit C API, with exit codes checked.  Each `qk_*` function that returns a
+`QkExitCode` in C throws an exception instead when the code is not
 `QkExitCode_Success`, and returns `nothing` otherwise.  If the C function takes
 an `error` out-parameter, the Julia function omits it and includes the message
-in the exception.  Every other name is `Qiskit.LibQiskit`'s, unchanged.
+in the exception.  Every other name is `Qiskit.LibQiskitUnchecked`'s, unchanged.
 
 Arguments and indices follow the C API, so qubit indices are 0-based.  The
 wrapper types (`QuantumCircuit`, `Target`, etc.) can be passed where the C API
@@ -31,25 +31,26 @@ expects a pointer.  The `qk_*_free` functions and `qk_target_add_instruction`
 take ownership of such a pointer.  Their methods for the wrapper types clear
 the wrapper's pointer too, so it is not freed a second time.
 """
-module LibQiskitChecked
+module LibQiskit
 
-import ..LibQiskit
+import ..LibQiskitUnchecked
 
-include("exit_code.jl")
-include(joinpath(@__DIR__, "..", "lib", "LibQiskitChecked.jl"))
+include(joinpath(@__DIR__, "..", "lib", "checked.jl"))
 
 let checked = Set(names(@__MODULE__))
-    for name in names(LibQiskit)
+    for name in names(LibQiskitUnchecked)
         name in checked && continue
         any(p -> startswith(string(name), p), ("Qk", "qk_", "QISKIT_")) || continue
-        @eval import ..LibQiskit: $name
+        @eval import ..LibQiskitUnchecked: $name
         @eval export $name
     end
 end
 
-end # module LibQiskitChecked
+include("exit_code.jl")
 
-using .LibQiskitChecked
+end # module LibQiskit
+
+using .LibQiskit
 
 include("pointers.jl")
 include("parameter.jl")

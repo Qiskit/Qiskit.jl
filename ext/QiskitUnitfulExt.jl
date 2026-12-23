@@ -2,7 +2,7 @@ module QiskitUnitfulExt
 
 import Unitful
 import Qiskit: QuantumCircuit, DelayInstructionClosure, delay!
-import Qiskit.LibQiskitChecked:
+import Qiskit.LibQiskit:
     QkDelayUnit_S, QkDelayUnit_MS, QkDelayUnit_US, QkDelayUnit_NS, QkDelayUnit_PS
 
 """

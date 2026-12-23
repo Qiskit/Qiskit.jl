@@ -130,7 +130,7 @@
         @test contains(err.msg, "Insufficient qubits in target")
 
         # An exit code with no accompanying description still gets our own summary.
-        @test_throws "Index out of bounds." Qiskit.LibQiskitChecked.check_exit_code(
+        @test_throws "Index out of bounds." Qiskit.LibQiskit.check_exit_code(
             QkExitCode_IndexError,
         )
     end
@@ -173,9 +173,9 @@
         @test_throws ArgumentError options.seed = true
         @test_throws ArgumentError options.unknown_property = 1
         # The internal struct can be read but not replaced, so validation can't be bypassed
-        @test options.options isa Qiskit.LibQiskitChecked.QkTranspileOptions
+        @test options.options isa Qiskit.LibQiskit.QkTranspileOptions
         @test_throws ArgumentError options.options =
-            Qiskit.LibQiskitChecked.QkTranspileOptions(UInt8(99), Int64(7), 5.0)
+            Qiskit.LibQiskit.QkTranspileOptions(UInt8(99), Int64(7), 5.0)
         @test options.optimization_level == 3
 
         io = IOBuffer()

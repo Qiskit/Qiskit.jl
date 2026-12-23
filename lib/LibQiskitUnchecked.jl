@@ -1,4 +1,4 @@
-module LibQiskit
+module LibQiskitUnchecked
 
 using Qiskit_jll
 export Qiskit_jll
