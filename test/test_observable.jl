@@ -47,4 +47,6 @@ end
     io = IOBuffer()
     show(io, obs5)
     @test String(take!(io)) == "SparseObservable(NULL)"
+    show(io, MIME"text/plain"(), obs5)
+    @test String(take!(io)) == "SparseObservable(NULL)"
 end

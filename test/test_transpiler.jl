@@ -172,6 +172,7 @@
         @test_throws ArgumentError options.optimization_level = true
         @test_throws ArgumentError options.seed = true
         @test_throws ArgumentError options.unknown_property = 1
+        @test_throws "unknown_property" options.unknown_property
         # The internal struct can be read but not replaced, so validation can't be bypassed
         @test options.options isa Qiskit.LibQiskit.QkTranspileOptions
         @test_throws ArgumentError options.options =

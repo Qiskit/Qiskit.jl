@@ -33,6 +33,8 @@
         io = IOBuffer()
         show(io, target10)
         @test String(take!(io)) == "Target(NULL)"
+        show(io, MIME"text/plain"(), target10)
+        @test String(take!(io)) == "Target(NULL)"
     end
 
     @testset "Base.show for TargetEntry" begin
@@ -54,6 +56,8 @@
         finalize(entry)
         io = IOBuffer()
         show(io, entry)
+        @test String(take!(io)) == "TargetEntry(NULL)"
+        show(io, MIME"text/plain"(), entry)
         @test String(take!(io)) == "TargetEntry(NULL)"
     end
 
