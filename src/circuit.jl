@@ -10,32 +10,53 @@
 # copyright notice, and modified files need to carry a notice indicating
 # that they have been altered from the originals.
 
-import .C:
-    qk_circuit_free,
-    qk_circuit_num_qubits,
-    qk_circuit_num_clbits,
-    qk_circuit_num_instructions,
-    qk_circuit_get_instruction,
-    qk_circuit_count_ops,
-    QkCircuit,
-    QkGate,
-    CircuitInstruction,
-    QkDelayUnit,
-    QkDelayUnit_S,
-    QkDelayUnit_MS,
-    QkDelayUnit_US,
-    QkDelayUnit_NS,
-    QkDelayUnit_PS
-import .C:
-    qk_circuit_gate,
-    qk_circuit_parameterized_gate,
-    qk_circuit_measure,
-    qk_circuit_reset,
-    qk_circuit_barrier,
-    qk_circuit_unitary,
-    qk_circuit_delay,
-    check_not_null
-using .C
+# `params` holds a `Float64` for each parameter with a value, a `Parameter` for
+# each unbound one, and `missing` for one of unknown kind.
+mutable struct CircuitInstruction
+    name::String
+    qubits::Vector{Int}
+    clbits::Vector{Int}
+    params::Vector{Union{Float64,Parameter,Missing}}
+end
+
+function Base.getproperty(obj::CircuitInstruction, sym::Symbol)
+    if sym === :num_qubits
+        return length(obj.qubits)
+    elseif sym === :num_clbits
+        return length(obj.clbits)
+    elseif sym === :num_params
+        return length(obj.params)
+    else
+        return getfield(obj, sym)
+    end
+end
+
+# Read one instruction into a `CircuitInstruction`.  `get_instruction!(ref)` must
+# write the instruction into `ref`, as the `qk_*_get_instruction` C functions do.
+function _read_instruction(get_instruction!)::CircuitInstruction
+    inst_ref = Ref(QkCircuitInstruction(C_NULL, C_NULL, C_NULL, C_NULL, 0, 0, 0))
+    get_instruction!(inst_ref)
+    inst = inst_ref[]
+    # The C instruction owns all the memory it points to, and
+    # `qk_circuit_instruction_clear` frees it at the end of this function.  So
+    # every read below must copy eagerly: `map` over the parameter pointers
+    # (`_read_param` copies unbound ones with `qk_param_copy`), the
+    # `Vector{Int}` constructors for qubits and clbits, and `unsafe_string` for
+    # the name.  Replacing any of them with something lazy (a view, a
+    # generator, a bare `unsafe_wrap`) would leave `retval` pointing at freed
+    # memory.
+    param_ptrs = unsafe_wrap(Array, inst.params, inst.num_params)
+    params = map(_read_param, param_ptrs)
+    retval = CircuitInstruction(
+        unsafe_string(inst.name),
+        # Widening `UInt32`->`Int` and the 0-based to 1-based shift both happen here.
+        Vector{Int}(unsafe_wrap(Array, inst.qubits, inst.num_qubits)) .+ 1,
+        Vector{Int}(unsafe_wrap(Array, inst.clbits, inst.num_clbits)) .+ 1,
+        params,
+    )
+    qk_circuit_instruction_clear(inst_ref)
+    return retval
+end
 
 """
     QuantumCircuit
@@ -68,21 +89,20 @@ mutable struct QuantumCircuit
     function QuantumCircuit(num_qubits::Integer=0, num_clbits::Integer=0)
         num_qubits >= 0 || throw(ArgumentError("Number of qubits must be non-negative."))
         num_clbits >= 0 || throw(ArgumentError("Number of clbits must be non-negative."))
-        qc = new(LibQiskit.qk_circuit_new(num_qubits, num_clbits))
+        qc = new(qk_circuit_new(num_qubits, num_clbits))
         # Take ownership; it's our job to free it eventually
         finalizer(qk_circuit_free, qc)
         qc
     end
     function QuantumCircuit(ptr::Ptr{QkCircuit})
-        check_not_null(ptr)
-        qc = new(ptr)
+        qc = new(_check_not_null(ptr))
         # Take ownership; it's our job to free it eventually
         finalizer(qk_circuit_free, qc)
         qc
     end
 end
 
-function qk_circuit_free(qc::QuantumCircuit)::Nothing
+function LibQiskit.qk_circuit_free(qc::QuantumCircuit)::Nothing
     if qc.ptr != C_NULL
         qk_circuit_free(qc.ptr)
         qc.ptr = C_NULL
@@ -90,20 +110,24 @@ function qk_circuit_free(qc::QuantumCircuit)::Nothing
     nothing
 end
 
-function Base.copy(qc::QuantumCircuit)::QuantumCircuit
-    check_not_null(qc.ptr)
-    ptr = LibQiskit.qk_circuit_copy(qc.ptr)
-    QuantumCircuit(ptr)
+Base.unsafe_convert(::Type{Ptr{QkCircuit}}, qc::QuantumCircuit) = _check_not_null(qc.ptr)
+
+Base.copy(qc::QuantumCircuit)::QuantumCircuit = QuantumCircuit(qk_circuit_copy(qc))
+
+function _check_qubits(qc::QuantumCircuit, qubits)::Nothing
+    checkindex(Bool, Base.OneTo(qc.num_qubits), qubits) ||
+        throw(ArgumentError("Invalid qubit index"))
+    nothing
 end
 
-qk_circuit_num_qubits(qc::QuantumCircuit)::Int = qk_circuit_num_qubits(qc.ptr)
+function _check_clbits(qc::QuantumCircuit, clbits)::Nothing
+    checkindex(Bool, Base.OneTo(qc.num_clbits), clbits) ||
+        throw(ArgumentError("Invalid clbit index"))
+    nothing
+end
 
-qk_circuit_num_clbits(qc::QuantumCircuit)::Int = qk_circuit_num_clbits(qc.ptr)
-
-qk_circuit_num_instructions(qc::QuantumCircuit)::Int = qk_circuit_num_instructions(qc.ptr)
-
-qk_circuit_get_instruction(qc::QuantumCircuit, index::Integer)::CircuitInstruction =
-    qk_circuit_get_instruction(qc.ptr, index)
+# Convert 1-based Julia qubit indices to the 0-based ones the C API takes.
+_c_indices(indices)::Vector{UInt32} = Vector{UInt32}(indices .- 1)
 
 struct GateClosure{GATE}
     qc::QuantumCircuit
@@ -128,16 +152,17 @@ function _apply_gate(qc::QuantumCircuit, gate, num_qubits::Int, num_params::Int,
         throw(ArgumentError("Unexpected number of arguments for gate"))
     end
     param_args = args[1:num_params]
-    qubits = collect(Int32, args[(num_params+1):end])
+    qubits = collect(Int, args[(num_params+1):end])
+    _check_qubits(qc, qubits)
     if all(p -> isa(p, Real), param_args)
-        params = collect(Float64, param_args)
-        qk_circuit_gate(qc, gate, qubits, params)
+        params = num_params == 0 ? C_NULL : collect(Float64, param_args)
+        qk_circuit_gate(qc, gate, _c_indices(qubits), params)
     elseif all(p -> isa(p, Union{Real,Parameter}), param_args)
         # Mixed arguments, e.g. `qc.u(theta, 0.5, 0.25, 1)`: wrap the real values.
         params = Parameter[p isa Parameter ? p : Parameter(p) for p in param_args]
         GC.@preserve params begin
-            param_ptrs = Ptr{QkParam}[p.ptr for p in params]
-            qk_circuit_parameterized_gate(qc, gate, qubits, param_ptrs)
+            param_ptrs = Ptr{QkParam}[Base.unsafe_convert(Ptr{QkParam}, p) for p in params]
+            qk_circuit_parameterized_gate(qc, gate, _c_indices(qubits), param_ptrs)
         end
     else
         throw(ArgumentError("Gate parameters must be real numbers or Parameter objects"))
@@ -240,7 +265,8 @@ Append a reset of `qubit`. Mutates and returns `qc`. Same effect as
 `qc.reset(qubit)`.
 """
 function reset!(qc::QuantumCircuit, qubit::Integer)::QuantumCircuit
-    qk_circuit_reset(qc, qubit)
+    _check_qubits(qc, qubit)
+    qk_circuit_reset(qc, qubit - 1)
     return qc
 end
 
@@ -251,7 +277,9 @@ Append a measurement of `qubit` into `clbit`. Mutates and returns `qc`. Same
 effect as `qc.measure(qubit, clbit)`.
 """
 function measure!(qc::QuantumCircuit, qubit::Integer, clbit::Integer)::QuantumCircuit
-    qk_circuit_measure(qc, qubit, clbit)
+    _check_qubits(qc, qubit)
+    _check_clbits(qc, clbit)
+    qk_circuit_measure(qc, qubit - 1, clbit - 1)
     return qc
 end
 
@@ -262,12 +290,9 @@ Append a barrier across `qubits` (or all qubits if none given). Mutates and
 returns `qc`. Same effect as `qc.barrier(qubits...)`.
 """
 function barrier!(qc::QuantumCircuit, qubits::Integer...)::QuantumCircuit
-    if isempty(qubits)
-        qubits_vector = collect(Int32, 1:qc.num_qubits)
-    else
-        qubits_vector = collect(Int32, qubits)
-    end
-    qk_circuit_barrier(qc, qubits_vector)
+    qubits_vector = isempty(qubits) ? collect(1:qc.num_qubits) : collect(qubits)
+    _check_qubits(qc, qubits_vector)
+    qk_circuit_barrier(qc, _c_indices(qubits_vector), length(qubits_vector))
     return qc
 end
 
@@ -283,7 +308,14 @@ function unitary!(
     qubits::AbstractVector{<:Integer};
     check_input::Bool=true,
 )::QuantumCircuit
-    qk_circuit_unitary(qc, matrix, qubits; check_input)
+    _check_qubits(qc, qubits)
+    num_qubits = length(qubits)
+    if size(matrix) != (2^num_qubits, 2^num_qubits)
+        throw(ArgumentError("Matrix must be square and have dimension 2^num_qubits."))
+    end
+    # The C API takes the matrix in row-major order.
+    row_major_matrix = convert(Matrix{ComplexF64}, transpose(matrix))
+    qk_circuit_unitary(qc, row_major_matrix, _c_indices(qubits), num_qubits, check_input)
     return qc
 end
 
@@ -293,8 +325,7 @@ function unitary!(
     qubits::Int...;
     check_input::Bool=true,
 )::QuantumCircuit
-    qk_circuit_unitary(qc, matrix, collect(qubits); check_input)
-    return qc
+    unitary!(qc, matrix, collect(qubits); check_input)
 end
 
 """
@@ -310,7 +341,9 @@ function delay!(
     duration::Real,
     unit::QkDelayUnit,
 )::QuantumCircuit
-    qk_circuit_delay(qc, qubit, duration, unit)
+    duration >= 0 || throw(ArgumentError("Duration must be non-negative."))
+    _check_qubits(qc, qubit)
+    qk_circuit_delay(qc, qubit - 1, Float64(duration), unit)
     return qc
 end
 
@@ -392,7 +425,17 @@ Each call to this function performs O(n) work to traverse the circuit.
 If you need to access counts for multiple operations, store the result in a variable.
 """
 function (cl::CountOpsClosure)()::Dict{String,Int}
-    Dict(qk_circuit_count_ops(cl.qc))
+    opcounts = Ref(qk_circuit_count_ops(cl.qc))
+    retval = Dict{String,Int}()
+    try
+        for i in 1:opcounts[].len
+            op_count = unsafe_load(opcounts[].data, i)
+            retval[unsafe_string(op_count.name)] = op_count.count
+        end
+    finally
+        qk_opcounts_clear(opcounts)
+    end
+    return retval
 end
 
 struct QuantumCircuitData <: AbstractVector{CircuitInstruction}
@@ -404,7 +447,8 @@ Base.size(qcdata::QuantumCircuitData) = (qcdata.circuit.num_instructions,)
 
 function Base.getindex(qcdata::QuantumCircuitData, i::Integer)
     @boundscheck checkbounds(qcdata, i)
-    qk_circuit_get_instruction(qcdata.circuit, i)
+    qc = qcdata.circuit
+    _read_instruction(ref -> qk_circuit_get_instruction(qc, i - 1, ref))
 end
 
 # Non-gate properties and pseudo-method accessors, kept as an explicit tuple so
@@ -452,11 +496,11 @@ function Base.getproperty(qc::QuantumCircuit, sym::Symbol)
     if sym === :data
         return QuantumCircuitData(qc)
     elseif sym === :num_qubits
-        return qk_circuit_num_qubits(qc)
+        return Int(qk_circuit_num_qubits(qc))
     elseif sym === :num_clbits
-        return qk_circuit_num_clbits(qc)
+        return Int(qk_circuit_num_clbits(qc))
     elseif sym === :num_instructions
-        return qk_circuit_num_instructions(qc)
+        return Int(qk_circuit_num_instructions(qc))
     elseif sym === :count_ops
         return CountOpsClosure(qc)
     elseif sym === :reset
@@ -474,26 +518,6 @@ function Base.getproperty(qc::QuantumCircuit, sym::Symbol)
         return gate === nothing ? getfield(qc, sym) : gate
     end
 end
-
-qk_circuit_gate(qc::QuantumCircuit, args...)::Nothing = qk_circuit_gate(qc.ptr, args...)
-
-qk_circuit_parameterized_gate(qc::QuantumCircuit, args...)::Nothing =
-    qk_circuit_parameterized_gate(qc.ptr, args...)
-
-qk_circuit_measure(qc::QuantumCircuit, qubit::Integer, clbit::Integer)::Nothing =
-    qk_circuit_measure(qc.ptr, qubit, clbit)
-
-qk_circuit_reset(qc::QuantumCircuit, qubit::Integer)::Nothing =
-    qk_circuit_reset(qc.ptr, qubit)
-
-qk_circuit_barrier(qc::QuantumCircuit, qubits)::Nothing = qk_circuit_barrier(qc.ptr, qubits)
-
-qk_circuit_unitary(qc::QuantumCircuit, matrix, qubits; check_input::Bool=true)::Nothing =
-    qk_circuit_unitary(qc.ptr, matrix, qubits; check_input)
-
-qk_circuit_delay(qc::QuantumCircuit, args...) = qk_circuit_delay(qc.ptr, args...)
-
-qk_circuit_count_ops(qc::QuantumCircuit) = qk_circuit_count_ops(qc.ptr)
 
 export QuantumCircuit, CircuitInstruction
 @compat public QuantumCircuitData

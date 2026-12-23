@@ -11,7 +11,7 @@
 # that they have been altered from the originals.
 
 using Qiskit
-using Qiskit.C
+using Qiskit.LibQiskit
 using Test
 using Aqua
 using Unitful
@@ -31,6 +31,7 @@ using Unitful
     include("test_observable.jl")
     include("test_parameter.jl")
     include("test_dag.jl")
+    include("test_libqiskit.jl")
 
     # The wrapper types (`QuantumCircuit`, `Target`, `TargetEntry`,
     # `SparseObservable`, transpile layouts) register finalizers that call the

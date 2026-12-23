@@ -10,17 +10,6 @@
 # copyright notice, and modified files need to carry a notice indicating
 # that they have been altered from the originals.
 
-import .C:
-    qk_circuit_to_dag,
-    qk_dag_to_circuit,
-    qk_dag_free,
-    qk_dag_num_qubits,
-    qk_dag_num_clbits,
-    qk_dag_num_op_nodes,
-    qk_dag_topological_op_nodes,
-    qk_dag_get_instruction,
-    QkDag
-
 """
     DAGCircuit
 
@@ -43,14 +32,13 @@ order.
 mutable struct DAGCircuit
     ptr::Ptr{QkDag}
     function DAGCircuit(qc::QuantumCircuit)
-        ptr = qk_circuit_to_dag(qc.ptr)
-        dag = new(ptr)
+        dag = new(_check_not_null(qk_circuit_to_dag(qc)))
         finalizer(qk_dag_free, dag)
         dag
     end
 end
 
-function qk_dag_free(dag::DAGCircuit)::Nothing
+function LibQiskit.qk_dag_free(dag::DAGCircuit)::Nothing
     if dag.ptr != C_NULL
         qk_dag_free(dag.ptr)
         dag.ptr = C_NULL
@@ -58,17 +46,13 @@ function qk_dag_free(dag::DAGCircuit)::Nothing
     nothing
 end
 
-qk_dag_num_qubits(dag::DAGCircuit)::Int = qk_dag_num_qubits(dag.ptr)
+Base.unsafe_convert(::Type{Ptr{QkDag}}, dag::DAGCircuit) = _check_not_null(dag.ptr)
 
-qk_dag_num_clbits(dag::DAGCircuit)::Int = qk_dag_num_clbits(dag.ptr)
-
-qk_dag_num_op_nodes(dag::DAGCircuit)::Int = qk_dag_num_op_nodes(dag.ptr)
-
-qk_dag_get_instruction(dag::DAGCircuit, index::Integer)::CircuitInstruction =
-    qk_dag_get_instruction(dag.ptr, index)
-
-qk_dag_topological_op_nodes(dag::DAGCircuit)::Vector{UInt32} =
-    qk_dag_topological_op_nodes(dag.ptr)
+function _topological_op_nodes(dag::DAGCircuit)::Vector{UInt32}
+    out = Vector{UInt32}(undef, dag.num_op_nodes)
+    isempty(out) || qk_dag_topological_op_nodes(dag, out)
+    out
+end
 
 """
     QuantumCircuit(dag::DAGCircuit)
@@ -76,8 +60,7 @@ qk_dag_topological_op_nodes(dag::DAGCircuit)::Vector{UInt32} =
 Convert a `DAGCircuit` back to a `QuantumCircuit`.
 """
 function QuantumCircuit(dag::DAGCircuit)
-    ptr = qk_dag_to_circuit(dag.ptr)
-    QuantumCircuit(ptr)
+    QuantumCircuit(qk_dag_to_circuit(dag))
 end
 
 """
@@ -122,12 +105,12 @@ function Base.propertynames(::DAGNode; private::Bool=false)
 end
 
 function _make_dag_node(dag::DAGCircuit, id::UInt32)::DAGNode
-    inst = qk_dag_get_instruction(dag, id)
+    inst = _read_instruction(ref -> qk_dag_get_instruction(dag, id, ref))
     DAGNode(dag, id, inst.name, inst.qubits, inst.clbits, inst.params)
 end
 
 function Base.iterate(dag::DAGCircuit)
-    order = qk_dag_topological_op_nodes(dag.ptr)
+    order = _topological_op_nodes(dag)
     if isempty(order)
         return nothing
     end
@@ -142,13 +125,9 @@ function Base.iterate(dag::DAGCircuit, state)
     return (_make_dag_node(dag, order[i]), (order, i + 1))
 end
 
-function Base.length(dag::DAGCircuit)
-    qk_dag_num_op_nodes(dag)
-end
+Base.length(dag::DAGCircuit) = dag.num_op_nodes
 
-function Base.isempty(dag::DAGCircuit)
-    qk_dag_num_op_nodes(dag) == 0
-end
+Base.isempty(dag::DAGCircuit) = dag.num_op_nodes == 0
 
 function Base.show(io::IO, dag::DAGCircuit)
     if dag.ptr == C_NULL
@@ -188,11 +167,11 @@ end
 
 function Base.getproperty(dag::DAGCircuit, sym::Symbol)
     if sym === :num_qubits
-        return qk_dag_num_qubits(dag)
+        return Int(qk_dag_num_qubits(dag))
     elseif sym === :num_clbits
-        return qk_dag_num_clbits(dag)
+        return Int(qk_dag_num_clbits(dag))
     elseif sym === :num_op_nodes
-        return qk_dag_num_op_nodes(dag)
+        return Int(qk_dag_num_op_nodes(dag))
     else
         return getfield(dag, sym)
     end

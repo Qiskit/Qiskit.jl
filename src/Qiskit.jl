@@ -14,23 +14,30 @@ module Qiskit
 
 using Compat
 
-module C
+include(joinpath(@__DIR__, "..", "lib", "LibQiskitUnchecked.jl"))
 
-libdir = joinpath(@__DIR__, "..", "lib")
-include(joinpath(libdir, "LibQiskit.jl"))
+include(joinpath(@__DIR__, "..", "lib", "LibQiskit.jl"))
 
-include("c_exit_code.jl")
-include("c_param.jl")
-include("c_circuit.jl")
-include("c_target.jl")
-include("c_transpile.jl")
-include("c_observable.jl")
-include("c_dag.jl")
+@doc """
+    Qiskit.LibQiskit
 
-end # module C
+The Qiskit C API, with exit codes checked.  Each `qk_*` function that returns a
+`QkExitCode` in C throws an exception instead when the code is not
+`QkExitCode_Success`, and returns `nothing` otherwise.  If the C function takes
+an `error` out-parameter, the Julia function omits it and includes the message
+in the exception.  Every other name is `Qiskit.LibQiskitUnchecked`'s, unchanged.
 
-import .C: LibQiskit
+Arguments and indices follow the C API, so qubit indices are 0-based.  The
+wrapper types (`QuantumCircuit`, `Target`, etc.) can be passed where the C API
+expects a pointer.  The `qk_*_free` functions and `qk_target_add_instruction`
+take ownership of such a pointer.  Their methods for the wrapper types clear
+the wrapper's pointer too, so it is not freed a second time.
+"""
+LibQiskit
 
+using .LibQiskit
+
+include("pointers.jl")
 include("parameter.jl")
 include("circuit.jl")
 include("target.jl")

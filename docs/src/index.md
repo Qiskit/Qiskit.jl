@@ -47,11 +47,43 @@ qc.measure(2, 2)
 convention, the `!` function returns `qc`, whereas the property-style form
 returns `nothing`.
 
+## Using the C API directly
+
+Parts of the C API without a Julia wrapper yet can be called through
+[`Qiskit.LibQiskit`](@ref).  Its functions mirror C except in error handling:
+a failing exit code throws an exception, and an `error` out-parameter is
+dropped because its message goes into that exception.  Indices are 0-based, as
+in C.  The wrapper types can be passed in place of C pointers.
+
+```julia
+using Qiskit
+using Qiskit.LibQiskit
+
+qc = QuantumCircuit(3)
+
+# There is no Julia wrapper for this gate yet.
+qk_circuit_gate(qc, QkGate_XXPlusYY, UInt32[0, 1], [0.3, 0.0])
+qc.data[1].qubits  # [1, 2], since the Julia wrappers are 1-based
+
+# Integers come back as their C types.
+Int(qk_circuit_num_qubits(qc))  # 3
+
+# A failing exit code becomes an exception.
+qk_circuit_unitary(qc, ComplexF64[1 1; 1 1], UInt32[0], 1, true)  # throws
+
+# A pointer returned by C is the caller's to free, or to hand to a wrapper type.
+qc2 = QuantumCircuit(qk_circuit_copy(qc))
+```
+
+```@docs
+Qiskit.LibQiskit
+```
+
 ## API Reference
 
 ```@index
 ```
 
 ```@autodocs
-Modules = [Qiskit, Qiskit.C, Qiskit.Operations]
+Modules = [Qiskit, Qiskit.Operations]
 ```
