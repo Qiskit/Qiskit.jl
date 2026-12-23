@@ -16,7 +16,9 @@ using Compat
 
 include(joinpath(@__DIR__, "..", "lib", "LibQiskitUnchecked.jl"))
 
-"""
+include(joinpath(@__DIR__, "..", "lib", "LibQiskit.jl"))
+
+@doc """
     Qiskit.LibQiskit
 
 The Qiskit C API, with exit codes checked.  Each `qk_*` function that returns a
@@ -31,24 +33,7 @@ expects a pointer.  The `qk_*_free` functions and `qk_target_add_instruction`
 take ownership of such a pointer.  Their methods for the wrapper types clear
 the wrapper's pointer too, so it is not freed a second time.
 """
-module LibQiskit
-
-import ..LibQiskitUnchecked
-
-include(joinpath(@__DIR__, "..", "lib", "checked.jl"))
-
-let checked = Set(names(@__MODULE__))
-    for name in names(LibQiskitUnchecked)
-        name in checked && continue
-        any(p -> startswith(string(name), p), ("Qk", "qk_", "QISKIT_")) || continue
-        @eval import ..LibQiskitUnchecked: $name
-        @eval export $name
-    end
-end
-
-include("exit_code.jl")
-
-end # module LibQiskit
+LibQiskit
 
 using .LibQiskit
 

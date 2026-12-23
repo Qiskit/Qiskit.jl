@@ -18,6 +18,13 @@
         @test QkGate_H === Qiskit.LibQiskitUnchecked.QkGate_H
     end
 
+    @testset "The generated export list is complete" begin
+        unchecked = Set(names(Qiskit.LibQiskitUnchecked))
+        delete!(unchecked, :LibQiskitUnchecked)
+        delete!(unchecked, :Qiskit_jll)
+        @test issubset(unchecked, Set(names(LibQiskit)))
+    end
+
     @testset "A failing exit code throws" begin
         qc = QuantumCircuit(1, 0)
         @test qk_circuit_unitary !== Qiskit.LibQiskitUnchecked.qk_circuit_unitary

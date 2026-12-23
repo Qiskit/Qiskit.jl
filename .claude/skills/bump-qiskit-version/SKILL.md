@@ -140,7 +140,7 @@ Four edits, in this order.
    fails to resolve when the new JLL requires a different `Python_jll`.
 3. `cd gen && julia --project=. generator.jl` — rewrites
    `lib/LibQiskitUnchecked.jl`, then runs `gen/checked.jl` to rewrite
-   `lib/checked.jl` from it. If `gen/checked.jl` stops with an error, a new
+   `lib/LibQiskit.jl` from it. If `gen/checked.jl` stops with an error, a new
    header broke a convention its rules rely on; extend the rules there,
    never by hand-editing `lib/`.
 4. Root `Project.toml` — the bound chosen under "Choosing the compat
