@@ -77,7 +77,7 @@ end
     @test length(insts) == 1
     @test insts[1] isa PauliProductRotation
     @test pauli_label(insts[1].pauli) == "X"
-    @test qk_circuit_num_instructions(qc) > length(insts)
+    @test qc.num_instructions > length(insts)
 end
 
 @testset "convert_to_pauli_rotations!" begin
@@ -87,7 +87,7 @@ end
     qc.measure(2, 1)
     @test convert_to_pauli_rotations!(qc) === qc
     insts = pauli_product_instructions(qc)
-    @test length(insts) == qk_circuit_num_instructions(qc)
+    @test length(insts) == qc.num_instructions
     @test insts[end] isa PauliProductMeasurement
     @test insts[end].clbit == 1
     @test pauli_label(insts[end].pauli) == "Z"
@@ -96,33 +96,32 @@ end
 @testset "instruction kinds and single-instruction access" begin
     qc = build_clifford_t_circuit()
     litinski_transformation!(qc)
-    @test qk_circuit_instruction_kind(qc, 1) ===
-          Qiskit.LibQiskit.QkOperationKind_PauliProductRotation
-    @test qk_circuit_instruction_kind(qc, 4) ===
-          Qiskit.LibQiskit.QkOperationKind_PauliProductMeasurement
+    # The C API's indices are 0-based.
+    @test qk_circuit_instruction_kind(qc, 0) === QkOperationKind_PauliProductRotation
+    @test qk_circuit_instruction_kind(qc, 3) === QkOperationKind_PauliProductMeasurement
 
     rot = pauli_product_instruction(qc, 2)
     @test rot isa PauliProductRotation
-    @test rot == Qiskit.qk_circuit_inst_pauli_product_rotation(qc, 2)
+    @test rot == Qiskit._pauli_product_rotation(qc, 2)
     @test pauli_label(rot.pauli) == "XZ"
     @test rot.qubits == [1, 2]
 
     meas = pauli_product_instruction(qc, 6)
     @test meas isa PauliProductMeasurement
-    @test meas == Qiskit.qk_circuit_inst_pauli_product_measurement(qc, 6)
+    @test meas == Qiskit._pauli_product_measurement(qc, 6)
     @test meas.num_qubits == 3
 
     # Equal reads of the same instruction compare and hash as values.
-    @test hash(rot) == hash(Qiskit.qk_circuit_inst_pauli_product_rotation(qc, 2))
-    @test hash(meas) == hash(Qiskit.qk_circuit_inst_pauli_product_measurement(qc, 6))
+    @test hash(rot) == hash(Qiskit._pauli_product_rotation(qc, 2))
+    @test hash(meas) == hash(Qiskit._pauli_product_measurement(qc, 6))
     @test rot != pauli_product_instruction(qc, 3)
     @test rot.pauli == PauliProduct(Bool[0, 1], Bool[1, 0], [1, 2])
 
     # Asking for the wrong kind is an error, as is an out-of-range index.
-    @test_throws ArgumentError Qiskit.qk_circuit_inst_pauli_product_measurement(qc, 1)
-    @test_throws ArgumentError Qiskit.qk_circuit_inst_pauli_product_rotation(qc, 4)
-    @test_throws ArgumentError pauli_product_instruction(qc, 0)
-    @test_throws ArgumentError pauli_product_instruction(qc, 7)
+    @test_throws ArgumentError Qiskit._pauli_product_measurement(qc, 1)
+    @test_throws ArgumentError Qiskit._pauli_product_rotation(qc, 4)
+    @test_throws BoundsError pauli_product_instruction(qc, 0)
+    @test_throws BoundsError pauli_product_instruction(qc, 7)
 end
 
 @testset "circuits with no Pauli-based instructions" begin
@@ -158,7 +157,7 @@ end
         build!(qc)
         @test_throws ArgumentError litinski_transformation!(qc)
         # The circuit is left untouched when the guard rejects it.
-        @test any(op -> first(op) == name, qk_circuit_count_ops(qc))
+        @test haskey(qc.count_ops(), name)
     end
 end
 

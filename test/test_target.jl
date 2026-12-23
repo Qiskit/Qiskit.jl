@@ -29,7 +29,7 @@
 
         # NULL path
         target10 = Qiskit.Target(10)
-        qk_target_free(target10)
+        finalize(target10)
         io = IOBuffer()
         show(io, target10)
         @test String(take!(io)) == "Target(NULL)"
@@ -51,7 +51,7 @@
         @test contains(output, "properties: 0")
 
         # NULL path
-        qk_target_entry_free(entry)
+        finalize(entry)
         io = IOBuffer()
         show(io, entry)
         @test String(take!(io)) == "TargetEntry(NULL)"
@@ -61,22 +61,22 @@
         target = Qiskit.Target(2)
 
         first_entry = Qiskit.target_entry_gate(QkGate_H)
-        qk_target_entry_add_property(first_entry, [1], 0.0, 0.0)
-        qk_target_add_instruction(target, first_entry)
+        Qiskit.add_property!(first_entry, [1], 0.0, 0.0)
+        Qiskit.add_instruction!(target, first_entry)
         @test first_entry.ptr == C_NULL
 
         # Adding the same gate again fails, but still Qiskit will take ownership of the
         # entry, so our pointer must be cleared.
         duplicate = Qiskit.target_entry_gate(QkGate_H)
-        qk_target_entry_add_property(duplicate, [1], 0.0, 0.0)
-        @test_throws "Instruction already exists in the Target" qk_target_add_instruction(
+        Qiskit.add_property!(duplicate, [1], 0.0, 0.0)
+        @test_throws "Instruction already exists in the Target" Qiskit.add_instruction!(
             target,
             duplicate,
         )
         @test duplicate.ptr == C_NULL
 
         # Freeing it again is then a no-op, as it is for any spent entry.
-        qk_target_entry_free(duplicate)
+        finalize(duplicate)
         @test duplicate.ptr == C_NULL
     end
 
@@ -103,7 +103,8 @@
         # ... and at the C level, rather than aborting the process
         @test_throws "Ptr{QkTargetEntry} is NULL." qk_target_entry_add_property(
             entry,
-            [1],
+            UInt32[0],
+            1,
             0.0,
             0.0,
         )
