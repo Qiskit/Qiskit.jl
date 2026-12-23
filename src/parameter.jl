@@ -24,10 +24,13 @@ Represents a circuit parameter which may hold real, complex, or symbolic values.
 # Examples
 
 ```julia
+using Qiskit.Operations
+
 theta = Parameter("θ")
 phi = Parameter("φ")
 expr = 2 * theta + sin(phi)
-qc.rz(theta, 1)
+qc = QuantumCircuit(1)
+rz!(qc, expr, 1)
 ```
 """
 mutable struct Parameter
