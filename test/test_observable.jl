@@ -26,6 +26,30 @@ obs = SparseObservable(5)
     @test Char(qk_bitterm_label(QkBitTerm_One)) == '1'
 end
 
+@testset "BitTerm" begin
+    pairs = [
+        BitTerm.X => QkBitTerm_X,
+        BitTerm.Y => QkBitTerm_Y,
+        BitTerm.Z => QkBitTerm_Z,
+        BitTerm.PLUS => QkBitTerm_Plus,
+        BitTerm.MINUS => QkBitTerm_Minus,
+        BitTerm.RIGHT => QkBitTerm_Right,
+        BitTerm.LEFT => QkBitTerm_Left,
+        BitTerm.ZERO => QkBitTerm_Zero,
+        BitTerm.ONE => QkBitTerm_One,
+    ]
+
+    @test length(instances(BitTerm.T)) == length(pairs)
+    for (t, qk) in pairs
+        @test reinterpret(QkBitTerm, t) == qk
+        @test reinterpret(BitTerm.T, qk) == t
+        @test bit_label(t) == Char(qk_bitterm_label(qk))
+    end
+
+    @test sprint(show, BitTerm.PLUS) == "BitTerm.PLUS"
+    @test repr("text/plain", BitTerm.PLUS) == "BitTerm.PLUS"
+end
+
 @testset "Base.show" begin
     obs = SparseObservable(3)
 
