@@ -147,6 +147,13 @@
     end
 
     @testset "Node show" begin
+        qc = QuantumCircuit(1)
+        qc.u(Parameter("θ"), 0.5, 0.25, 1)
+        io = IOBuffer()
+        show(io, only(DAGCircuit(qc)))
+        @test String(take!(io)) ==
+              "DAGNode(u, qubits=[1], params=[Parameter(θ), 0.5, 0.25])"
+
         qc = QuantumCircuit(3, 1)
         qc.h(1)
         qc.cx(1, 2)
