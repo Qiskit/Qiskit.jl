@@ -41,6 +41,42 @@ end
 
 Base.unsafe_convert(::Type{Ptr{QkObs}}, obs::SparseObservable) = _check_not_null(obs.ptr)
 
+# Validate one term against an observable on `num_qubits` qubits, and return its
+# bit terms and indices sorted by index.  `bit_terms` may hold `nothing` for an
+# identity, so the String method can validate every position, identities
+# included, as Python's `from_sparse_list` does, before dropping them.
+function _sorted_term(
+    num_qubits::Integer,
+    bit_terms::AbstractVector,
+    indices::AbstractVector{<:Integer},
+)
+    length(bit_terms) == length(indices) || throw(
+        ArgumentError(
+            "Got $(length(bit_terms)) bit terms but $(length(indices)) qubit indices.",
+        ),
+    )
+    for i in indices
+        1 <= i <= num_qubits || throw(
+            ArgumentError(
+                "Qubit index $i is out of range for a $num_qubits-qubit observable.",
+            ),
+        )
+    end
+
+    # The already-sorted case skips `sortperm` and its allocations.
+    if !issorted(indices)
+        perm = sortperm(indices)
+        bit_terms = bit_terms[perm]
+        indices = indices[perm]
+    end
+    
+    # Once sorted, any duplicates sit next to each other.
+    for (a, b) in zip(indices, Iterators.drop(indices, 1))
+        a == b && throw(ArgumentError("Qubit index $a is duplicated."))
+    end
+    return bit_terms, indices
+end
+
 function Base.show(io::IO, obs::SparseObservable)
     if obs.ptr == C_NULL
         print(io, "SparseObservable(NULL)")
