@@ -152,6 +152,13 @@ end
 Base.unsafe_convert(::Type{Ptr{QkTranspileLayout}}, obj::TranspileLayout) =
     _check_not_null(obj.ptr)
 
+function LibQiskit.qk_transpile_state_layout_set(state, layout::TranspileLayout)::Nothing
+    layout_ptr = _check_not_null(layout.ptr)
+    # The state takes ownership of the layout.
+    layout.ptr = C_NULL
+    qk_transpile_state_layout_set(state, layout_ptr)
+end
+
 function Base.show(io::IO, obj::TranspileLayout)
     if obj.ptr == C_NULL
         print(io, "TranspileLayout(NULL)")

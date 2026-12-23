@@ -83,5 +83,19 @@
         @test entry.ptr == C_NULL
         @test target.num_instructions == 1
         @test_throws "Ptr{QkTargetEntry} is NULL." qk_target_add_instruction(target, entry)
+
+        qc = QuantumCircuit(1)
+        dag = DAGCircuit(qc)
+        state = Ref{Ptr{QkTranspilerStageState}}(C_NULL)
+        qk_transpile_stage_init(dag, target, C_NULL, state)
+        layout = transpile(qc, target).layout
+        qk_transpile_state_layout_set(state[], layout)
+        @test layout.ptr == C_NULL
+        @test qk_transpile_state_layout(state[]) != C_NULL
+        @test_throws "Ptr{QkTranspileLayout} is NULL." qk_transpile_state_layout_set(
+            state[],
+            layout,
+        )
+        qk_transpile_state_free(state[])
     end
 end
