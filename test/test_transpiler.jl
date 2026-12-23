@@ -114,6 +114,22 @@
         @test String(take!(io)) == "TranspileLayout(NULL)"
     end
 
+    @testset "A result that cannot be adopted frees what it owns" begin
+        target = Qiskit.Target(1)
+        qc = QuantumCircuit(1)
+        raw = Ref(QkTranspileResult(C_NULL, C_NULL))
+        qk_transpile(qc, target, C_NULL, raw)
+
+        # Without a circuit, the layout has no owner, so adopting frees it.
+        @test_throws "Ptr{QkCircuit} is NULL." Qiskit._adopt(
+            QkTranspileResult(C_NULL, raw[].layout),
+        )
+        # Without a layout, the circuit is already wrapped, so the GC frees it.
+        @test_throws "Ptr{QkTranspileLayout} is NULL." Qiskit._adopt(
+            QkTranspileResult(raw[].circuit, C_NULL),
+        )
+    end
+
     @testset "Transpiler errors report the description from Qiskit" begin
         # The target has fewer qubits than the circuit needs, so the transpiler
         # fails and writes a description of why into its error-string argument.
