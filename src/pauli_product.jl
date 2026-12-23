@@ -10,11 +10,6 @@
 # copyright notice, and modified files need to carry a notice indicating
 # that they have been altered from the originals.
 
-import .C: qk_circuit_instruction_kind, check_pauli_product_index
-
-import .LibQiskit:
-    QkOperationKind, QkPauliProductRotation, QkPauliProductMeasurement, QkCircuit
-
 """
     PauliProduct
 
@@ -196,51 +191,44 @@ function Base.show(io::IO, inst::PauliProductMeasurement)
     )
 end
 
-qk_circuit_instruction_kind(qc::QuantumCircuit, index::Integer)::QkOperationKind =
-    qk_circuit_instruction_kind(qc.ptr, index; offset=qc.offset)
+# `index` is 1-based, like `qc.data`.
+function _instruction_kind(qc::QuantumCircuit, index::Integer)::QkOperationKind
+    checkbounds(qc.data, index)
+    qk_circuit_instruction_kind(qc, index - 1)
+end
 
-function qk_circuit_inst_pauli_product_rotation(
-    qc::Ref{QkCircuit},
-    index::Integer;
-    offset::Int=1,
-)::PauliProductRotation
-    index0 = check_pauli_product_index(qc, index, offset)
-    ref = Ref(QkPauliProductRotation(C_NULL, C_NULL, 0, C_NULL))
-    exit_code = LibQiskit.qk_circuit_inst_pauli_product_rotation(qc, index0, ref)
-    if exit_code != LibQiskit.QkExitCode_Success
+function _pauli_product_rotation(qc::QuantumCircuit, index::Integer)::PauliProductRotation
+    if _instruction_kind(qc, index) !== QkOperationKind_PauliProductRotation
         throw(ArgumentError("Instruction at index $index is not a Pauli product rotation."))
     end
-    inst = qk_circuit_get_instruction(qc, index; offset=offset)
+    inst = qc.data[index]
+    ref = Ref(QkPauliProductRotation(C_NULL, C_NULL, 0, C_NULL))
+    qk_circuit_inst_pauli_product_rotation(qc, index - 1, ref)
     # Everything below reads memory owned by `ref`, which
     # `qk_pauli_product_rotation_clear` frees at the end of this function, so
     # each read must materialize its own copy before then.
     try
         c = ref[]
         pauli = _pauli_product(c.z, c.x, c.len, inst.qubits)
-        return PauliProductRotation(pauli, LibQiskit.qk_param_as_real(c.angle))
+        return PauliProductRotation(pauli, qk_param_as_real(c.angle))
     finally
-        LibQiskit.qk_pauli_product_rotation_clear(ref)
+        qk_pauli_product_rotation_clear(ref)
     end
 end
 
-function qk_circuit_inst_pauli_product_measurement(
-    qc::Ref{QkCircuit},
-    index::Integer;
-    offset::Int=1,
+function _pauli_product_measurement(
+    qc::QuantumCircuit,
+    index::Integer,
 )::PauliProductMeasurement
-    index0 = check_pauli_product_index(qc, index, offset)
-    ref = Ref(QkPauliProductMeasurement(C_NULL, C_NULL, 0, false))
-    exit_code = LibQiskit.qk_circuit_inst_pauli_product_measurement(qc, index0, ref)
-    if exit_code != LibQiskit.QkExitCode_Success
+    if _instruction_kind(qc, index) !== QkOperationKind_PauliProductMeasurement
         throw(
             ArgumentError(
                 "Instruction at index $index is not a Pauli product measurement.",
             ),
         )
     end
-    inst = qk_circuit_get_instruction(qc, index; offset=offset)
+    inst = qc.data[index]
     if length(inst.clbits) != 1
-        LibQiskit.qk_pauli_product_measurement_clear(ref)
         throw(
             ErrorException(
                 "Expected a Pauli product measurement to use exactly one clbit, " *
@@ -248,27 +236,17 @@ function qk_circuit_inst_pauli_product_measurement(
             ),
         )
     end
+    ref = Ref(QkPauliProductMeasurement(C_NULL, C_NULL, 0, false))
+    qk_circuit_inst_pauli_product_measurement(qc, index - 1, ref)
     # As above, `qk_pauli_product_measurement_clear` frees the memory read here.
     try
         c = ref[]
         pauli = _pauli_product(c.z, c.x, c.len, inst.qubits)
         return PauliProductMeasurement(pauli, only(inst.clbits), c.flip_outcome)
     finally
-        LibQiskit.qk_pauli_product_measurement_clear(ref)
+        qk_pauli_product_measurement_clear(ref)
     end
 end
-
-qk_circuit_inst_pauli_product_rotation(
-    qc::QuantumCircuit,
-    index::Integer,
-)::PauliProductRotation =
-    qk_circuit_inst_pauli_product_rotation(qc.ptr, index; offset=qc.offset)
-
-qk_circuit_inst_pauli_product_measurement(
-    qc::QuantumCircuit,
-    index::Integer,
-)::PauliProductMeasurement =
-    qk_circuit_inst_pauli_product_measurement(qc.ptr, index; offset=qc.offset)
 
 """
     pauli_product_instruction(qc::QuantumCircuit, index::Integer)
@@ -277,18 +255,18 @@ Read the Pauli-based instruction at `index`, returning either a
 `PauliProductRotation` or a `PauliProductMeasurement`.
 
 Throws an `ArgumentError` if the instruction at `index` is neither.  Use
-`qk_circuit_instruction_kind` to check first, or `pauli_product_instructions`
-to collect every Pauli-based instruction in a circuit.
+`pauli_product_instructions` to collect every Pauli-based instruction in a
+circuit.
 """
 function pauli_product_instruction(
     qc::QuantumCircuit,
     index::Integer,
 )::Union{PauliProductRotation,PauliProductMeasurement}
-    kind = qk_circuit_instruction_kind(qc, index)
-    if kind === LibQiskit.QkOperationKind_PauliProductRotation
-        return qk_circuit_inst_pauli_product_rotation(qc, index)
-    elseif kind === LibQiskit.QkOperationKind_PauliProductMeasurement
-        return qk_circuit_inst_pauli_product_measurement(qc, index)
+    kind = _instruction_kind(qc, index)
+    if kind === QkOperationKind_PauliProductRotation
+        return _pauli_product_rotation(qc, index)
+    elseif kind === QkOperationKind_PauliProductMeasurement
+        return _pauli_product_measurement(qc, index)
     end
     throw(
         ArgumentError(
@@ -310,12 +288,12 @@ function pauli_product_instructions(
     qc::QuantumCircuit,
 )::Vector{Union{PauliProductRotation,PauliProductMeasurement}}
     retval = Union{PauliProductRotation,PauliProductMeasurement}[]
-    for index in range(qc.offset, length=qk_circuit_num_instructions(qc))
-        kind = qk_circuit_instruction_kind(qc, index)
-        if kind === LibQiskit.QkOperationKind_PauliProductRotation
-            push!(retval, qk_circuit_inst_pauli_product_rotation(qc, index))
-        elseif kind === LibQiskit.QkOperationKind_PauliProductMeasurement
-            push!(retval, qk_circuit_inst_pauli_product_measurement(qc, index))
+    for index in 1:qc.num_instructions
+        kind = _instruction_kind(qc, index)
+        if kind === QkOperationKind_PauliProductRotation
+            push!(retval, _pauli_product_rotation(qc, index))
+        elseif kind === QkOperationKind_PauliProductMeasurement
+            push!(retval, _pauli_product_measurement(qc, index))
         end
     end
     return retval
@@ -339,8 +317,7 @@ function litinski_transformation!(
     qc::QuantumCircuit;
     fix_clifford::Bool=false,
 )::QuantumCircuit
-    check_not_null(qc.ptr)
-    LibQiskit.qk_transpiler_pass_standalone_litinski_transformation(qc.ptr, fix_clifford)
+    qk_transpiler_pass_standalone_litinski_transformation(qc, fix_clifford)
     return qc
 end
 
@@ -355,8 +332,7 @@ become `PauliProductMeasurement` instructions.  Unlike
 circuit.  Read the result back with `pauli_product_instructions`.
 """
 function convert_to_pauli_rotations!(qc::QuantumCircuit)::QuantumCircuit
-    check_not_null(qc.ptr)
-    LibQiskit.qk_transpiler_pass_standalone_convert_to_pauli_rotations(qc.ptr)
+    qk_transpiler_pass_standalone_convert_to_pauli_rotations(qc)
     return qc
 end
 

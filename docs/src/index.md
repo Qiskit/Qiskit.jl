@@ -10,20 +10,8 @@ The documentation of [Qiskit's C API](https://quantum.cloud.ibm.com/docs/en/api/
 
 ## Building circuits
 
-Operations can be added to a [`QuantumCircuit`](@ref) in either of two
-equivalent styles. The first mirrors Qiskit's Python API, using property-style
-accessors on the circuit:
-
-```julia
-qc = QuantumCircuit(2, 2)
-qc.h(1)
-qc.cx(1, 2)
-qc.measure(1, 1)
-qc.measure(2, 2)
-```
-
-The second is the more idiomatic-Julia [`Qiskit.Operations`](@ref) interface, in
-which each operation is a `!`-suffixed function taking the circuit as its first
+Operations are added to a [`QuantumCircuit`](@ref) using the `!`-suffixed
+functions in [`Qiskit.Operations`](@ref), which take the circuit as their first
 argument:
 
 ```julia
@@ -36,15 +24,60 @@ measure!(qc, 1, 1)
 measure!(qc, 2, 2)
 ```
 
-`h!(qc, 1)` and `qc.h(1)` append the same instruction; following Julia
-convention, the `!` function returns `qc` whereas the property-style form
-returns `nothing`. The `Operations` names are not exported from `Qiskit` itself
-— you opt in with `using Qiskit.Operations` — so generic verbs such as
-`measure!` and `reset!` only enter your namespace if you ask for them. They can
-also be referenced fully-qualified, e.g. `Qiskit.h!`.
+The `Operations` names are not exported from `Qiskit` itself — you opt in with
+`using Qiskit.Operations` — so generic verbs such as `measure!` and `reset!`
+only enter your namespace if you ask for them. They can also be referenced
+fully-qualified, e.g. `Qiskit.h!`.
 
 Indexing of qubits and clbits starts at one rather than zero, following Julia
 convention.
+
+Each operation is also available in a property-style form that mirrors Qiskit's
+Python API:
+
+```julia
+qc = QuantumCircuit(2, 2)
+qc.h(1)
+qc.cx(1, 2)
+qc.measure(1, 1)
+qc.measure(2, 2)
+```
+
+`h!(qc, 1)` and `qc.h(1)` append the same instruction. Following Julia
+convention, the `!` function returns `qc`, whereas the property-style form
+returns `nothing`.
+
+## Using the C API directly
+
+Parts of the C API without a Julia wrapper yet can be called through
+[`Qiskit.LibQiskit`](@ref).  Its functions mirror C except in error handling:
+a failing exit code throws an exception, and an `error` out-parameter is
+dropped because its message goes into that exception.  Indices are 0-based, as
+in C.  The wrapper types can be passed in place of C pointers.
+
+```julia
+using Qiskit
+using Qiskit.LibQiskit
+
+qc = QuantumCircuit(3)
+
+# There is no Julia wrapper for this gate yet.
+qk_circuit_gate(qc, QkGate_XXPlusYY, UInt32[0, 1], [0.3, 0.0])
+qc.data[1].qubits  # [1, 2], since the Julia wrappers are 1-based
+
+# Integers come back as their C types.
+Int(qk_circuit_num_qubits(qc))  # 3
+
+# A failing exit code becomes an exception.
+qk_circuit_unitary(qc, ComplexF64[1 1; 1 1], UInt32[0], 1, true)  # throws
+
+# A pointer returned by C is the caller's to free, or to hand to a wrapper type.
+qc2 = QuantumCircuit(qk_circuit_copy(qc))
+```
+
+```@docs
+Qiskit.LibQiskit
+```
 
 ## API Reference
 
