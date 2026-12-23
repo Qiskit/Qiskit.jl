@@ -40,6 +40,22 @@
         @test qc.num_instructions == 1
     end
 
+    @testset "Every exit code has a message from the C header" begin
+        for code in instances(QkExitCode)
+            code == QkExitCode_Success && continue
+            err = try
+                check_exit_code(code)
+            catch e
+                e
+            end
+            @test err isa ErrorException
+            @test !startswith(err.msg, "Unrecognized")
+        end
+        @test_throws "Unrecognized error code from Qiskit: 9999" check_exit_code(
+            QkExitCode(9999),
+        )
+    end
+
     @testset "The error out-parameter is dropped and its message is thrown" begin
         qc = QuantumCircuit(3, 0)
         target = Qiskit.Target(1)
