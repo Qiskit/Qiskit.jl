@@ -136,6 +136,42 @@ end
     @test_throws ArgumentError add_term!(SparseObservable(2), [QkBitTerm_X], [3])
 end
 
+@testset "add_term! with labels" begin
+    # Builds the same observable using labels and BitTerm
+    a = add_term!(SparseObservable(3), "ZX", [3, 1], 0.5)
+    b = add_term!(SparseObservable(3), [BitTerm.Z, BitTerm.X], [3, 1], 0.5)
+    @test qk_obs_equal(a, b)
+
+    # Every label maps to the bit term with that label in the C API
+    for t in instances(BitTerm.T)
+        a = add_term!(SparseObservable(1), string(bit_label(t)), [1])
+        b = add_term!(SparseObservable(1), [t], [1])
+        @test qk_obs_equal(a, b)
+    end
+
+    # 'I' is accepted but not stored
+    obs = SparseObservable(3)
+    @test add_term!(obs, "XIZ", [1, 2, 3]) === obs
+    @test qk_obs_len(obs) == 2
+    @test qk_obs_equal(obs, add_term!(SparseObservable(3), "XZ", [1, 3]))
+
+    # An all-identity label adds an identity term, like an empty one
+    obs = add_term!(SparseObservable(2), "II", [1, 2], 2.0)
+    @test qk_obs_num_terms(obs) == 1
+    @test qk_obs_len(obs) == 0
+    @test qk_obs_equal(obs, add_term!(SparseObservable(2), "", Int[], 2.0))
+
+    # An identity's index is still validated, as in Python
+    @test_throws ArgumentError add_term!(SparseObservable(2), "IZ", [5, 1])
+    @test_throws ArgumentError add_term!(SparseObservable(2), "IZ", [1, 1])
+
+    # Unknown characters (labels are case-sensitive) and length mismatch
+    @test_throws ArgumentError add_term!(SparseObservable(2), "XQ", [1, 2])
+    @test_throws ArgumentError add_term!(SparseObservable(1), "x", [1])
+    @test_throws ArgumentError add_term!(SparseObservable(1), "L", [1])
+    @test_throws ArgumentError add_term!(SparseObservable(2), "XZ", [1])
+end
+
 @testset "Base.show" begin
     obs = SparseObservable(3)
 

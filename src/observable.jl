@@ -153,6 +153,68 @@ add_term!(
     coeff::Number=1,
 )::SparseObservable = add_term!(obs, reinterpret(BitTerm.T, bit_terms), indices, coeff)
 
+# Single-character labels, as in Qiskit.  `'I'` maps to `nothing`: the identity
+# is accepted in labels but not stored.  The tests check every entry against
+# the C API's own labels.
+const _BIT_TERM_FROM_LABEL = Dict{Char,Union{BitTerm.T,Nothing}}(
+    'I' => nothing,
+    'X' => BitTerm.X,
+    'Y' => BitTerm.Y,
+    'Z' => BitTerm.Z,
+    '+' => BitTerm.PLUS,
+    '-' => BitTerm.MINUS,
+    'r' => BitTerm.RIGHT,
+    'l' => BitTerm.LEFT,
+    '0' => BitTerm.ZERO,
+    '1' => BitTerm.ONE,
+)
+
+"""
+    add_term!(obs::SparseObservable, label::AbstractString,
+              indices::AbstractVector{<:Integer}, coeff::Number=1)::SparseObservable
+
+Add the term described by `label` to `obs`, with the `i`-th character of
+`label` acting on qubit `indices[i]`, and return `obs`.  This is the same
+pairing as a term in Python's `SparseObservable.from_sparse_list`.
+
+Each character is the label of a single-qubit term: `X`, `Y` and `Z` for the
+Paulis, `+`, `-`, `r`, `l`, `0` and `1` for the projectors onto their
+eigenstates, and `I` for the identity, which is accepted but not stored.
+
+Qubit indices are 1-based and may be given in any order.  Each index, including
+those of `I` characters, must be in `1:num_qubits` and appear at most once;
+otherwise an `ArgumentError` is thrown and `obs` is left unchanged.
+
+```julia
+obs = SparseObservable(3)
+add_term!(obs, "ZZ", [1, 2], 0.5)
+add_term!(obs, "XIZ", [1, 2, 3])  # coefficient 1; X on qubit 1, Z on qubit 3
+```
+"""
+function add_term!(
+    obs::SparseObservable,
+    label::AbstractString,
+    indices::AbstractVector{<:Integer},
+    coeff::Number=1,
+)::SparseObservable
+    bit_terms = map(collect(label)) do c
+        get(_BIT_TERM_FROM_LABEL, c) do
+            throw(ArgumentError("Invalid bit term label '$c' in \"$label\"."))
+        end
+    end
+    
+    # Validate every position, identities included, then drop the identities.
+    sorted_bit_terms, sorted_indices =
+        _sorted_term(qk_obs_num_qubits(obs), bit_terms, indices)
+    keep = findall(!isnothing, sorted_bit_terms)
+    _add_sorted_term!(
+        obs,
+        Vector{BitTerm.T}(sorted_bit_terms[keep]),
+        sorted_indices[keep],
+        coeff,
+    )
+end
+
 function Base.show(io::IO, obs::SparseObservable)
     if obs.ptr == C_NULL
         print(io, "SparseObservable(NULL)")
