@@ -77,6 +77,62 @@ function _sorted_term(
     return bit_terms, indices
 end
 
+# Add a term that `_sorted_term` has already validated and sorted.
+function _add_sorted_term!(
+    obs::SparseObservable,
+    bit_terms::AbstractVector{BitTerm.T},
+    indices::AbstractVector{<:Integer},
+    coeff::Number,
+)::SparseObservable
+    # C reads both arrays through raw pointers, so they must be contiguous
+    # `Vector`s of the C types.  Each conversion makes one small copy.
+    c_bit_terms = map(t -> reinterpret(QkBitTerm, t), bit_terms)
+    c_indices = _c_indices(indices)
+    c = ComplexF64(coeff)
+
+    # `QkObsTerm` holds raw pointers into `c_bit_terms` and `c_indices`, which
+    # the garbage collector cannot see, so keep both alive until C has read them.
+    GC.@preserve c_bit_terms c_indices begin
+        term = QkObsTerm(
+            QkComplex64(real(c), imag(c)),
+            length(c_indices),
+            pointer(c_bit_terms),
+            pointer(c_indices),
+            qk_obs_num_qubits(obs),
+        )
+        qk_obs_add_term(obs, Ref(term))
+    end
+    return obs
+end
+
+"""
+    add_term!(obs::SparseObservable, bit_terms::AbstractVector{BitTerm.T},
+              indices::AbstractVector{<:Integer}, coeff::Number=1)::SparseObservable
+
+Add the term `coeff * bit_terms[1] ⊗ bit_terms[2] ⊗ …` to `obs`, with
+`bit_terms[i]` acting on qubit `indices[i]`, and return `obs`.
+
+Qubit indices are 1-based and may be given in any order.  Each must be in
+`1:num_qubits` and appear at most once; otherwise an `ArgumentError` is thrown
+and `obs` is left unchanged.  Empty `bit_terms` and `indices` add an identity
+term.
+
+```julia
+obs = SparseObservable(2)
+add_term!(obs, [BitTerm.Z, BitTerm.Z], [1, 2], 0.5)
+```
+"""
+function add_term!(
+    obs::SparseObservable,
+    bit_terms::AbstractVector{BitTerm.T},
+    indices::AbstractVector{<:Integer},
+    coeff::Number=1,
+)::SparseObservable
+    sorted_bit_terms, sorted_indices =
+        _sorted_term(qk_obs_num_qubits(obs), bit_terms, indices)
+    _add_sorted_term!(obs, sorted_bit_terms, sorted_indices, coeff)
+end
+
 function Base.show(io::IO, obs::SparseObservable)
     if obs.ptr == C_NULL
         print(io, "SparseObservable(NULL)")
@@ -99,4 +155,4 @@ function Base.show(io::IO, ::MIME"text/plain", obs::SparseObservable)
     end
 end
 
-export SparseObservable
+export SparseObservable, add_term!

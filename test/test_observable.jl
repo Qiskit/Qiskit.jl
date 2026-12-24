@@ -83,6 +83,44 @@ end
     @test_throws ArgumentError st(2, [nothing, BitTerm.Z], [1, 1])
 end
 
+@testset "add_term! with BitTerm values" begin
+    obs = SparseObservable(3)
+
+    # Returns `obs`, as `push!` will
+    @test add_term!(obs, [BitTerm.Z, BitTerm.Z], [1, 2], 0.5) === obs
+    @test qk_obs_num_terms(obs) == 1
+    @test qk_obs_len(obs) == 2  # bit terms across all terms
+
+    # Complex coefficient
+    add_term!(obs, [BitTerm.X], [3], 0.25 + 0.5im)
+    @test qk_obs_num_terms(obs) == 2
+    @test qk_obs_len(obs) == 3
+
+    # An empty term is a pure identity term
+    add_term!(obs, BitTerm.T[], Int[], 2.0)
+    @test qk_obs_num_terms(obs) == 3
+    @test qk_obs_len(obs) == 3
+
+    # Unsorted input builds the same observable as sorted input
+    a = add_term!(SparseObservable(3), [BitTerm.Z, BitTerm.X], [3, 1], 0.5)
+    b = add_term!(SparseObservable(3), [BitTerm.X, BitTerm.Z], [1, 3], 0.5)
+    @test qk_obs_equal(a, b)
+    # but not the same labels on swapped qubits
+    c = add_term!(SparseObservable(3), [BitTerm.Z, BitTerm.X], [1, 3], 0.5)
+    @test !qk_obs_equal(a, c)
+
+    # The coefficient defaults to 1
+    d = add_term!(SparseObservable(1), [BitTerm.Z], [1])
+    e = add_term!(SparseObservable(1), [BitTerm.Z], [1], 1.0)
+    @test qk_obs_equal(d, e)
+
+    # Invalid input throws and leaves the observable unchanged
+    obs2 = SparseObservable(2)
+    @test_throws ArgumentError add_term!(obs2, [BitTerm.X], [3])
+    @test_throws ArgumentError add_term!(obs2, [BitTerm.X, BitTerm.Z], [1, 1])
+    @test qk_obs_num_terms(obs2) == 0
+end
+
 @testset "Base.show" begin
     obs = SparseObservable(3)
 
