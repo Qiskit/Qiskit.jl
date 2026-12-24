@@ -85,5 +85,5 @@ Qiskit.LibQiskit
 ```
 
 ```@autodocs
-Modules = [Qiskit, Qiskit.Operations]
+Modules = [Qiskit, Qiskit.Operations, Qiskit.BitTerm]
 ```
