@@ -121,6 +121,21 @@ end
     @test qk_obs_num_terms(obs2) == 0
 end
 
+@testset "add_term! with QkBitTerm values" begin
+    # Builds the same observable using QkBitTerm and BitTerm
+    a = add_term!(SparseObservable(3), [QkBitTerm_Z, QkBitTerm_X], [3, 1], 0.5)
+    b = add_term!(SparseObservable(3), [BitTerm.Z, BitTerm.X], [3, 1], 0.5)
+    @test qk_obs_equal(a, b)
+
+    # Returns `obs`; coefficient defaults to 1
+    obs = SparseObservable(1)
+    @test add_term!(obs, [QkBitTerm_Y], [1]) === obs
+    @test qk_obs_num_terms(obs) == 1
+
+    # Validation still applies
+    @test_throws ArgumentError add_term!(SparseObservable(2), [QkBitTerm_X], [3])
+end
+
 @testset "Base.show" begin
     obs = SparseObservable(3)
 

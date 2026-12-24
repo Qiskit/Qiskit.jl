@@ -133,6 +133,26 @@ function add_term!(
     _add_sorted_term!(obs, sorted_bit_terms, sorted_indices, coeff)
 end
 
+"""
+    add_term!(obs::SparseObservable, bit_terms::AbstractVector{QkBitTerm},
+              indices::AbstractVector{<:Integer}, coeff::Number=1)::SparseObservable
+
+Add a term given as `QkBitTerm` values from the C API.  The values are
+reinterpreted as `BitTerm.T` without copying; otherwise this is the same as the
+`BitTerm.T` method.
+
+```julia
+using Qiskit.LibQiskit: QkBitTerm_Z
+add_term!(obs, [QkBitTerm_Z, QkBitTerm_Z], [1, 2], 0.5)
+```
+"""
+add_term!(
+    obs::SparseObservable,
+    bit_terms::AbstractVector{QkBitTerm},
+    indices::AbstractVector{<:Integer},
+    coeff::Number=1,
+)::SparseObservable = add_term!(obs, reinterpret(BitTerm.T, bit_terms), indices, coeff)
+
 function Base.show(io::IO, obs::SparseObservable)
     if obs.ptr == C_NULL
         print(io, "SparseObservable(NULL)")
