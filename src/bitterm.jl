@@ -13,7 +13,7 @@
 """
     BitTerm
 
-The single-qubit terms of a [`SparseObservable`](@ref), like Python's
+The single-qubit terms of a [`SparseObservable`](@ref Qiskit.SparseObservable), like Python's
 `SparseObservable.BitTerm`.  The values are `BitTerm.X`, `BitTerm.Y`,
 `BitTerm.Z`, `BitTerm.PLUS`, `BitTerm.MINUS`, `BitTerm.RIGHT`,
 `BitTerm.LEFT`, `BitTerm.ZERO` and `BitTerm.ONE`, and their type is
@@ -21,7 +21,7 @@ The single-qubit terms of a [`SparseObservable`](@ref), like Python's
 
 Each value has the same bits as the matching `QkBitTerm` from the C API, so
 converting between them with `reinterpret` costs nothing.
-Use [`bit_label`](@ref) for a value's one-character label.
+Use [`bit_label`](@ref Qiskit.bit_label) for a value's one-character label.
 """
 module BitTerm
 
