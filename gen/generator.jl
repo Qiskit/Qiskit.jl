@@ -69,4 +69,4 @@ build!(ctx)
 
 # Second pass: the checked layer is generated from the bindings just written.
 include("checked.jl")
-generate_checked()
+generate_checked(joinpath(qiskit_dir, "types.h"))

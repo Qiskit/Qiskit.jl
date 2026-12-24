@@ -572,6 +572,37 @@ import ..LibQiskitUnchecked:
     QISKIT_RELEASE_SERIAL,
     QISKIT_VERSION
 
+# The documentation of each exit code in `qiskit/types.h`.
+const _EXIT_CODE_MESSAGES = Dict{QkExitCode,String}(
+    QkExitCode_CInputError => "Error related to data input.",
+    QkExitCode_NullPointerError => "Unexpected null pointer.",
+    QkExitCode_AlignmentError => "Pointer is not aligned to expected data.",
+    QkExitCode_IndexError => "Index out of bounds.",
+    QkExitCode_DuplicateIndexError => "Duplicate index.",
+    QkExitCode_InvalidOperationKind => "Invalid `QkOperationKind`.",
+    QkExitCode_ArithmeticError => "Error related to arithmetic operations or similar.",
+    QkExitCode_MismatchedQubits => "Mismatching number of qubits.",
+    QkExitCode_ExpectedUnitary => "Matrix is not unitary.",
+    QkExitCode_TargetError => "Target related error",
+    QkExitCode_TargetInstAlreadyExists => "Instruction already exists in the Target",
+    QkExitCode_TargetQargMismatch => "Properties with incorrect qargs was added",
+    QkExitCode_TargetInvalidQargsKey => "Trying to query into the target with non-existent qargs.",
+    QkExitCode_TargetInvalidInstKey => "Querying an operation that doesn't exist in the Target.",
+    QkExitCode_TranspilerError => "Transpilation failed",
+    QkExitCode_IncompatibleTypes => "Incompatible types.",
+    QkExitCode_CastingError => "Type casting error.",
+    QkExitCode_DagError => "QkDag operation error",
+    QkExitCode_DagComposeMismatch => "The DAGs have mismatching qubit/clbit amounts during compose.",
+    QkExitCode_DagComposeMissingBit => "One or more bit indices were not found during compose.",
+    QkExitCode_ParameterError => "Errors concerning parameter handling.",
+    QkExitCode_ParameterNameConflict => "Parameter name conflict.",
+    QkExitCode_QpyError => "QPY serialization, deserialization, or file I/O failed.",
+    QkExitCode_CircuitError => "QkCircuit operation error",
+    QkExitCode_IncorrectDelayUnit => "Incorrect delay unit added to the circuit. Use specialized function.",
+    QkExitCode_CustomOperation => "CustomOperation error",
+    QkExitCode_CustomOperationRepeatedSlot => "Repeated vtable slot error",
+)
+
 include(joinpath(@__DIR__, "..", "src", "exit_code.jl"))
 
 function qk_circuit_set_global_phase(circuit, phase)

@@ -32,63 +32,13 @@ function check_exit_code(
     code::QkExitCode,
     error_string::Ptr{Cchar}=Ptr{Cchar}(C_NULL),
 )::Nothing
-    if code == QkExitCode_Success
-        return
-    elseif code == QkExitCode_CInputError
-        _throw_exit_code(error_string, "Error related to C data input.")
-    elseif code == QkExitCode_NullPointerError
-        _throw_exit_code(error_string, "Unexpected null pointer.")
-    elseif code == QkExitCode_AlignmentError
-        _throw_exit_code(error_string, "Pointer is not aligned to expected data.")
-    elseif code == QkExitCode_IndexError
-        _throw_exit_code(error_string, "Index out of bounds.")
-    elseif code == QkExitCode_DuplicateIndexError
-        _throw_exit_code(error_string, "Duplicate index.")
-    elseif code == QkExitCode_ArithmeticError
-        _throw_exit_code(error_string, "Error related to arithmetic operations or similar.")
-    elseif code == QkExitCode_MismatchedQubits
-        _throw_exit_code(error_string, "Mismatching number of qubits.")
-    elseif code == QkExitCode_ExpectedUnitary
-        _throw_exit_code(error_string, "Matrix is not unitary.")
-    elseif code == QkExitCode_TargetError
-        _throw_exit_code(error_string, "Target related error")
-    elseif code == QkExitCode_TargetInstAlreadyExists
-        _throw_exit_code(error_string, "Instruction already exists in the Target")
-    elseif code == QkExitCode_TargetQargMismatch
-        _throw_exit_code(error_string, "Properties with incorrect qargs was added")
-    elseif code == QkExitCode_TargetInvalidQargsKey
-        _throw_exit_code(
-            error_string,
-            "Trying to query into the target with non-existent qargs.",
-        )
-    elseif code == QkExitCode_TargetInvalidInstKey
-        _throw_exit_code(
-            error_string,
-            "Querying an operation that doesn't exist in the Target.",
-        )
-    elseif code == QkExitCode_TranspilerError
-        _throw_exit_code(error_string, "Transpilation failed.")
-    elseif code == QkExitCode_InvalidOperationKind
-        _throw_exit_code(error_string, "Invalid operation kind.")
-    elseif code == QkExitCode_DagError
-        _throw_exit_code(error_string, "DAG operation error.")
-    elseif code == QkExitCode_DagComposeMismatch
-        _throw_exit_code(
-            error_string,
-            "DAGs have mismatching qubit/clbit amounts during compose.",
-        )
-    elseif code == QkExitCode_DagComposeMissingBit
-        _throw_exit_code(
-            error_string,
-            "One or more bit indices were not found during compose.",
-        )
-    elseif code == QkExitCode_ParameterError
-        _throw_exit_code(error_string, "Error concerning parameter handling.")
-    elseif code == QkExitCode_ParameterNameConflict
-        _throw_exit_code(error_string, "Parameter name conflict.")
-    else
-        _throw_exit_code(error_string, "Unrecognized error code from Qiskit: $code")
-    end
+    code == QkExitCode_Success && return
+    summary = get(
+        _EXIT_CODE_MESSAGES,
+        code,
+        "Unrecognized error code from Qiskit: $(Integer(code))",
+    )
+    _throw_exit_code(error_string, summary)
 end
 
 export check_exit_code

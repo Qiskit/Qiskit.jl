@@ -114,8 +114,8 @@ release being crossed, not only the target: they are per-release, so a
   breaking track.
 - Enum variants returned from C. Additive in principle, but a variant the
   `@cenum` cannot name is still a latent bug. `QkExitCode` gains variants
-  most releases and is already handled: `check_exit_code` in
-  `src/exit_code.jl` falls through to a generic message.
+  most releases and is already handled: regeneration picks up each new
+  code's message from `qiskit/types.h`.
 
 Skip the signature and layout diffing. That work exists to find breaking
 changes, which the upstream guarantee now covers. If the guarantee turns
@@ -188,8 +188,7 @@ unmentioned in the notes.
 New enum variants are additive, but check which direction they travel. A
 variant *returned* from C that the `@cenum` cannot name is a latent bug.
 `QkExitCode` gains variants most releases and is already handled —
-`check_exit_code` in `src/exit_code.jl` falls through to a generic message
-for codes it does not name.
+regeneration picks up each new code's message from `qiskit/types.h`.
 
 Weight everything by what the porcelain actually uses. `src/` and `ext/`
 call on the order of 50 of the ~300 bound functions, so that is the set

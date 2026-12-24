@@ -1,9 +1,10 @@
 # Generate the `LibQiskit` module in `lib/LibQiskit.jl` from
 # `lib/LibQiskitUnchecked.jl`.
 #
-# This pass needs only Base, so it can also be run on its own:
+# `gen/generator.jl` runs this pass after Clang.jl.  It can also be run on its
+# own, from the `gen` environment:
 #
-#     julia gen/checked.jl
+#     julia --project=gen gen/checked.jl
 #
 # The module holds one wrapper per C function that returns `QkExitCode`.  Each
 # wrapper turns a failing exit code into an exception.  If the C function has an
@@ -12,6 +13,9 @@
 # public name of `LibQiskitUnchecked` is re-exported unchanged, so these rules
 # are the whole of the checked layer's contract.  The re-exports are listed
 # explicitly, not produced by `@eval`, so that static tooling can see them.
+#
+# The exception messages come from the documentation of the `QkExitCode` values
+# in `qiskit/types.h`.
 
 const UNCHECKED_PATH = joinpath(@__DIR__, "..", "lib", "LibQiskitUnchecked.jl")
 const CHECKED_PATH = joinpath(@__DIR__, "..", "lib", "LibQiskit.jl")
@@ -160,7 +164,44 @@ function emit_wrapper(io::IO, fn::CFunction)
     println(io)
 end
 
+# Map each `QkExitCode` value other than success to the comment that documents it
+# in `qiskit/types.h`, with RST double backticks made single.  Stop if a value
+# has no comment, so that a new exit code never goes undescribed.
+function collect_exit_code_messages(
+    types_header::AbstractString,
+)::Vector{Pair{Symbol,String}}
+    source = read(types_header, String)
+    m = match(r"enum QkExitCode\b[^{]*\{(.*?)\};"s, source)
+    m === nothing && error("no enum QkExitCode in $types_header")
+    messages = Pair{Symbol,String}[]
+    comment = String[]
+    for line in split(m.captures[1], '\n')
+        line = strip(line)
+        if (v = match(r"^(QkExitCode_\w+)\s*=", line)) !== nothing
+            name = Symbol(v.captures[1])
+            isempty(comment) && error("$name has no comment in $types_header")
+            name === :QkExitCode_Success ||
+                push!(messages, name => replace(join(comment, " "), "``" => "`"))
+            empty!(comment)
+        elseif startswith(line, "*") && !startswith(line, "*/")
+            text = strip(lstrip(line, '*'))
+            isempty(text) || push!(comment, text)
+        end
+    end
+    messages
+end
+
+function emit_exit_code_messages(io::IO, messages)
+    println(io, "# The documentation of each exit code in `qiskit/types.h`.")
+    println(io, "const _EXIT_CODE_MESSAGES = Dict{QkExitCode,String}(")
+    for (name, message) in messages
+        println(io, "    $name => $(repr(message)),")
+    end
+    println(io, ")")
+end
+
 function generate_checked(
+    types_header::AbstractString;
     input::AbstractString=UNCHECKED_PATH,
     output::AbstractString=CHECKED_PATH,
 )
@@ -171,6 +212,7 @@ function generate_checked(
     wrapped_names = Set(fn.name for fn in wrapped)
     public_names = collect_public_names(body)
     reexported = filter(n -> !(n in wrapped_names), public_names)
+    messages = collect_exit_code_messages(types_header)
     open(output, "w") do io
         println(
             io,
@@ -182,6 +224,8 @@ function generate_checked(
         println(io, "import ..LibQiskitUnchecked")
         println(io, "import ..LibQiskitUnchecked:")
         println(io, "    ", join(reexported, ",\n    "))
+        println(io)
+        emit_exit_code_messages(io, messages)
         println(io)
         println(io, "include(joinpath(@__DIR__, \"..\", \"src\", \"exit_code.jl\"))")
         println(io)
@@ -199,5 +243,6 @@ function generate_checked(
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
-    generate_checked()
+    using Qiskit_jll
+    generate_checked(joinpath(Qiskit_jll.artifact_dir, "include", "qiskit", "types.h"))
 end
