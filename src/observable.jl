@@ -69,7 +69,7 @@ function _sorted_term(
         bit_terms = bit_terms[perm]
         indices = indices[perm]
     end
-    
+
     # Once sorted, any duplicates sit next to each other.
     for (a, b) in zip(indices, Iterators.drop(indices, 1))
         a == b && throw(ArgumentError("Qubit index $a is duplicated."))
@@ -202,7 +202,7 @@ function add_term!(
             throw(ArgumentError("Invalid bit term label '$c' in \"$label\"."))
         end
     end
-    
+
     # Validate every position, identities included, then drop the identities.
     sorted_bit_terms, sorted_indices =
         _sorted_term(qk_obs_num_qubits(obs), bit_terms, indices)

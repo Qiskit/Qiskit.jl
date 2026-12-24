@@ -60,24 +60,24 @@ end
 
     # Unsorted: sorted by index, with the bit terms reordered to match
     @test st(3, [BitTerm.Z, BitTerm.X], [3, 1]) == ([BitTerm.X, BitTerm.Z], [1, 3])
-    
+
     # Identities (`nothing`) are sorted like any other position
     @test st(3, [nothing, BitTerm.Z], [2, 1]) == ([BitTerm.Z, nothing], [1, 2])
-    
+
     # Empty term is valid
     @test st(2, BitTerm.T[], Int[]) == (BitTerm.T[], Int[])
 
     # Length mismatch
     @test_throws ArgumentError st(2, [BitTerm.X], [1, 2])
-    
+
     # Out of range, below and above
     @test_throws ArgumentError st(2, [BitTerm.X], [0])
     @test_throws ArgumentError st(2, [BitTerm.X], [3])
-    
+
     # Duplicates, sorted and unsorted
     @test_throws ArgumentError st(2, [BitTerm.X, BitTerm.Z], [1, 1])
     @test_throws ArgumentError st(3, [BitTerm.X, BitTerm.Z, BitTerm.Y], [2, 1, 2])
-    
+
     # An identity's index is still validated
     @test_throws ArgumentError st(2, [nothing, BitTerm.Z], [5, 1])
     @test_throws ArgumentError st(2, [nothing, BitTerm.Z], [1, 1])
