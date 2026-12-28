@@ -47,6 +47,41 @@ qc.measure(2, 2)
 convention, the `!` function returns `qc`, whereas the property-style form
 returns `nothing`.
 
+## Reading observable terms
+
+Use [`SparseObservable`](@ref) and [`add_term!`](@ref) to construct an
+observable, then index it to retrieve a [`SparseTerm`](@ref):
+
+```julia
+using Qiskit
+
+obs = SparseObservable(3)
+add_term!(obs, "XZ", [1, 3], 0.5)
+add_term!(obs, "Y", [2], 0.25)
+
+length(obs)          # 2 (number of terms)
+term = obs[1]
+term.coeff           # 0.5 + 0.0im
+term.bit_terms       # [BitTerm.X, BitTerm.Z]
+term.indices         # [1, 3]
+term.num_qubits      # 3
+bit_labels(term)     # "XZ"
+
+obs[end]             # the final term
+for term in obs
+    println(term)
+end
+```
+
+Term indices and qubit indices are both 1-based. The characters returned by
+[`bit_labels`](@ref) correspond to the qubits in `term.indices`; identities
+on omitted qubits are implicit. An identity term has empty bit terms and
+indices but still contributes one term to `length(obs)`.
+
+Each retrieved term is an independent snapshot: adding more terms to the
+observable or modifying the retrieved term's arrays does not change the
+other object.
+
 ## Using the C API directly
 
 Parts of the C API without a Julia wrapper yet can be called through

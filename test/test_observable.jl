@@ -172,6 +172,135 @@ end
     @test_throws ArgumentError add_term!(SparseObservable(2), "XZ", [1])
 end
 
+@testset "SparseObservable term querying" begin
+    obs = SparseObservable(3)
+    @test length(obs) === 0
+    @test firstindex(obs) == 1
+    @test lastindex(obs) == 0
+    @test isempty(eachindex(obs))
+    @test eltype(obs) === SparseTerm
+    @test iterate(obs) === nothing
+    @test collect(obs) == SparseTerm[]
+    @test_throws BoundsError obs[1]
+
+    # Unsorted labels and indices must come back paired and sorted, with
+    # identity positions omitted.
+    add_term!(obs, "ZIX", [3, 2, 1], 0.5)
+    add_term!(obs, [BitTerm.Y], [2], 0.25 + 0.5im)
+    add_term!(obs, "III", [1, 2, 3], 2)
+    @test length(obs) === 3
+    @test qk_obs_len(obs) == 3
+    @test firstindex(obs) == 1
+    @test lastindex(obs) == 3
+    @test collect(eachindex(obs)) == [1, 2, 3]
+
+    term = obs[begin]
+    @test term isa SparseTerm
+    @test term.coeff === ComplexF64(0.5)
+    @test term.bit_terms isa Vector{BitTerm.T}
+    @test term.bit_terms == [BitTerm.X, BitTerm.Z]
+    @test term.indices isa Vector{Int}
+    @test term.indices == [1, 3]
+    @test term.num_qubits === 3
+    @test bit_labels(term) == "XZ"
+
+    term = obs[2]
+    @test term.coeff === ComplexF64(0.25 + 0.5im)
+    @test term.bit_terms == [BitTerm.Y]
+    @test term.indices == [2]
+    @test term.num_qubits === 3
+    @test bit_labels(term) == "Y"
+
+    identity = obs[end]
+    @test identity.coeff === ComplexF64(2)
+    @test identity.bit_terms == BitTerm.T[]
+    @test identity.indices == Int[]
+    @test identity.num_qubits === 3
+    @test bit_labels(identity) == ""
+
+    @test_throws BoundsError obs[0]
+    @test_throws BoundsError obs[-1]
+    @test_throws BoundsError obs[4]
+    @test_throws BoundsError obs[typemax(UInt)]
+    @test obs[UInt32(1)].indices == [1, 3]
+
+    terms = collect(obs)
+    @test terms isa Vector{SparseTerm}
+    @test length(terms) == 3
+    @test [bit_labels(t) for t in terms] == ["XZ", "Y", ""]
+    @test [t.coeff for t in obs] == ComplexF64[0.5, 0.25 + 0.5im, 2]
+
+    # Distinguish the number of observable terms from the number of stored
+    # single-qubit operators, including an observable containing only identities.
+    obs2 = add_term!(SparseObservable(2), "II", [1, 2])
+    @test length(obs2) == 1
+    @test qk_obs_len(obs2) == 0
+    @test bit_labels(obs2[1]) == ""
+end
+
+@testset "SparseTerm bit labels" begin
+    obs = SparseObservable(9)
+    add_term!(obs, "XYZ+-rl01", 1:9)
+    term = obs[1]
+    @test term.bit_terms == [
+        BitTerm.X,
+        BitTerm.Y,
+        BitTerm.Z,
+        BitTerm.PLUS,
+        BitTerm.MINUS,
+        BitTerm.RIGHT,
+        BitTerm.LEFT,
+        BitTerm.ZERO,
+        BitTerm.ONE,
+    ]
+    @test term.indices == collect(1:9)
+    @test bit_labels(term) == "XYZ+-rl01"
+end
+
+@testset "SparseTerm copies" begin
+    obs = add_term!(SparseObservable(3), "XZ", [1, 3], 0.5)
+    term = obs[1]
+    other = obs[1]
+    @test term.bit_terms !== other.bit_terms
+    @test term.indices !== other.indices
+
+    # Editing the Julia arrays cannot mutate the observable or another copy.
+    other.bit_terms[1] = BitTerm.Y
+    other.indices[1] = 2
+    @test term.bit_terms == [BitTerm.X, BitTerm.Z]
+    @test term.indices == [1, 3]
+    @test obs[1].bit_terms == term.bit_terms
+    @test obs[1].indices == term.indices
+
+    # Appending terms may reallocate the observable's C buffers.
+    for _ in 1:100
+        add_term!(obs, "XYZ", [1, 2, 3])
+    end
+    @test bit_labels(term) == "XZ"
+    @test term.indices == [1, 3]
+
+    # Even freeing the observable cannot invalidate the copied term.
+    finalize(obs)
+    GC.gc()
+    @test term.coeff === ComplexF64(0.5)
+    @test bit_labels(term) == "XZ"
+    @test term.indices == [1, 3]
+    @test term.num_qubits == 3
+    @test_throws ArgumentError obs[1]
+end
+
+@testset "SparseTerm show" begin
+    obs = add_term!(SparseObservable(3), "XZ", [1, 3], 0.5)
+    term = obs[1]
+    for output in (sprint(show, term), repr("text/plain", term))
+        @test startswith(output, "SparseTerm(")
+        @test contains(output, "coeff=")
+        @test contains(output, "bit_labels=\"XZ\"")
+        @test contains(output, "indices=[1, 3]")
+        @test contains(output, "num_qubits=3")
+    end
+end
+
 @testset "Base.show" begin
     obs = SparseObservable(3)
 
