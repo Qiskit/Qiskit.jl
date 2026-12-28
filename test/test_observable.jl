@@ -228,7 +228,7 @@ end
     @test terms isa Vector{SparseTerm}
     @test length(terms) == 3
     @test [bit_labels(t) for t in terms] == ["XZ", "Y", ""]
-    @test [t.coeff for t in obs] == ComplexF64[0.5, 0.25 + 0.5im, 2]
+    @test [t.coeff for t in obs] == ComplexF64[0.5, 0.25+0.5im, 2]
 
     # Distinguish the number of observable terms from the number of stored
     # single-qubit operators, including an observable containing only identities.
