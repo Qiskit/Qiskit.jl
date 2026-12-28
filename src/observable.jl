@@ -18,6 +18,18 @@ Qiskit observable.  This is a wrapper of `QkObs`, which is similar to
 
 Use `length(obs)` to obtain the number of terms, `obs[i]` to read a
 [`SparseTerm`](@ref), or iterate over `obs` to read its terms in order.
+Term indices are 1-based.
+
+```julia
+obs = SparseObservable(3)
+add_term!(obs, "XZ", [1, 3], 0.5)
+add_term!(obs, "Y", [2], 0.25)
+
+length(obs)          # 2
+term = obs[1]
+bit_labels(term)     # "XZ"
+term.indices         # [1, 3]
+```
 """
 mutable struct SparseObservable
     ptr::Ptr{QkObs}
