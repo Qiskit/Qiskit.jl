@@ -45,5 +45,6 @@ include("transpile.jl")
 include("bitterm.jl")
 include("observable.jl")
 include("dag.jl")
+include("pauli_product.jl")
 
 end # module Qiskit

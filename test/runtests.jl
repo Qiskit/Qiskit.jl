@@ -32,6 +32,7 @@ using Unitful
     include("test_parameter.jl")
     include("test_dag.jl")
     include("test_libqiskit.jl")
+    include("test_pauli_product.jl")
 
     # The wrapper types (`QuantumCircuit`, `Target`, `TargetEntry`,
     # `SparseObservable`, transpile layouts) register finalizers that call the
