@@ -16,7 +16,7 @@
 Qiskit observable.  This is a wrapper of `QkObs`, which is similar to
 `SparseObservable` in Python.
 
-The read-only vector `obs.terms` reflects terms added with `add_term!`.
+The read-only vector `obs.terms` reflects the observable's current terms.
 Use `length(obs.terms)` to count terms or iterate over `obs.terms` in
 insertion order. Indexing with `obs.terms[i]` returns an independent
 [`SparseTerm`](@ref) copy. Term indices are 1-based.
