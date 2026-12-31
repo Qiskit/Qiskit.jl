@@ -13,6 +13,7 @@
 module Qiskit
 
 using Compat
+using ReadOnlyArrays: ReadOnlyVector
 
 include(joinpath(@__DIR__, "..", "lib", "LibQiskitUnchecked.jl"))
 

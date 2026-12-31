@@ -205,9 +205,9 @@ end
     term = terms[begin]
     @test term isa SparseTerm
     @test term.coeff === ComplexF64(0.5)
-    @test term.bit_terms isa Vector{BitTerm.T}
+    @test term.bit_terms isa AbstractVector{BitTerm.T}
     @test term.bit_terms == [BitTerm.X, BitTerm.Z]
-    @test term.indices isa Vector{Int}
+    @test term.indices isa AbstractVector{Int}
     @test term.indices == [1, 3]
     @test term.num_qubits === 3
     @test bit_labels(term) == "XZ"
@@ -296,12 +296,15 @@ end
         @test !isequal(term, different)
     end
 
-    # Editing the Julia arrays cannot mutate the observable or another copy.
-    other.bit_terms[1] = BitTerm.Y
-    other.indices[1] = 2
-    @test term.bit_terms == [BitTerm.X, BitTerm.Z]
-    @test term.indices == [1, 3]
-    @test obs.terms[1] == term
+    # A term's arrays are read-only, but `copy` gives mutable ones.
+    @test_throws Base.CanonicalIndexError other.bit_terms[1] = BitTerm.Y
+    @test_throws Base.CanonicalIndexError other.indices[1] = 2
+    @test_throws MethodError push!(other.indices, 2)
+    @test other == term
+    indices = copy(other.indices)
+    @test indices isa Vector{Int}
+    indices[1] = 2
+    @test other.indices == [1, 3]
 
     # Appending terms may reallocate the observable's C buffers.
     for _ in 1:100
@@ -318,6 +321,34 @@ end
     @test term.indices == [1, 3]
     @test term.num_qubits == 3
     @test_throws ArgumentError obs.terms[1]
+end
+
+@testset "SparseTerm constructor" begin
+    expected = add_term!(SparseObservable(3), "XZ", [1, 3], 0.5).terms[1]
+
+    # Indices may be unsorted, as in `add_term!`
+    @test SparseTerm(0.5, [BitTerm.X, BitTerm.Z], [1, 3], 3) == expected
+    @test SparseTerm(0.5, [BitTerm.Z, BitTerm.X], [3, 1], 3) == expected
+    @test SparseTerm(0.5, [BitTerm.Z, BitTerm.X], UInt32[3, 1], 3) == expected
+
+    # Identity term, including on zero qubits
+    @test SparseTerm(2, BitTerm.T[], Int[], 3).indices == Int[]
+    @test SparseTerm(2, BitTerm.T[], Int[], 0).num_qubits == 0
+
+    # The inputs are copied
+    bit_terms = [BitTerm.X, BitTerm.Z]
+    indices = [1, 3]
+    term = SparseTerm(0.5, bit_terms, indices, 3)
+    bit_terms[1] = BitTerm.Y
+    indices[1] = 2
+    @test term == expected
+
+    # Invalid terms are rejected
+    @test_throws ArgumentError SparseTerm(1, [BitTerm.X], [1, 2], 3)
+    @test_throws ArgumentError SparseTerm(1, [BitTerm.X], [0], 3)
+    @test_throws ArgumentError SparseTerm(1, [BitTerm.X], [4], 3)
+    @test_throws ArgumentError SparseTerm(1, [BitTerm.X, BitTerm.Z], [2, 2], 3)
+    @test_throws ArgumentError SparseTerm(1, BitTerm.T[], Int[], -1)
 end
 
 @testset "SparseTerm show" begin

@@ -57,6 +57,9 @@ end
 
 Base.unsafe_convert(::Type{Ptr{QkObs}}, obs::SparseObservable) = _check_not_null(obs.ptr)
 
+# Selects the inner constructor that skips validation.
+struct _Unchecked end
+
 """
     SparseTerm
 
@@ -64,19 +67,63 @@ A single term of a [`SparseObservable`](@ref), obtained by indexing or
 iterating over `obs.terms`. Its fields are:
 
 - `coeff::ComplexF64`: the coefficient of the term.
-- `bit_terms::Vector{BitTerm.T}`: the non-identity single-qubit operators.
-- `indices::Vector{Int}`: the corresponding 1-based qubit indices, in
+- `bit_terms::ReadOnlyVector{BitTerm.T}`: the non-identity single-qubit
+  operators.
+- `indices::ReadOnlyVector{Int}`: the corresponding 1-based qubit indices, in
   ascending order.
 - `num_qubits::Int`: the number of qubits of the full observable.
 
-The arrays returned from an observable are independent copies, not views.
-For an identity term, both arrays are empty.
+A term cannot be modified.  Its arrays are read-only and independent of the
+observable; use `copy` to get a mutable `Vector`.  For an identity term, both
+arrays are empty.
 """
 struct SparseTerm
     coeff::ComplexF64
-    bit_terms::Vector{BitTerm.T}
-    indices::Vector{Int}
+    # Read-only because `hash` covers the arrays' contents, so writing to them
+    # would corrupt any `Set` or `Dict` holding the term.  Writes could also
+    # break the invariants that the constructor checks.
+    bit_terms::ReadOnlyVector{BitTerm.T,Vector{BitTerm.T}}
+    indices::ReadOnlyVector{Int,Vector{Int}}
     num_qubits::Int
+
+    # Takes ownership of `bit_terms` and `indices`, which must already satisfy
+    # the invariants checked by the public constructor.
+    SparseTerm(
+        ::_Unchecked,
+        coeff::ComplexF64,
+        bit_terms::Vector{BitTerm.T},
+        indices::Vector{Int},
+        num_qubits::Int,
+    ) = new(coeff, ReadOnlyVector(bit_terms), ReadOnlyVector(indices), num_qubits)
+end
+
+"""
+    SparseTerm(coeff::Number, bit_terms::AbstractVector{BitTerm.T},
+               indices::AbstractVector{<:Integer}, num_qubits::Integer)
+
+Construct a term with `bit_terms[i]` acting on qubit `indices[i]`.  As in
+[`add_term!`](@ref), the indices are 1-based and may be given in any order.
+Each must be in `1:num_qubits` and appear at most once; otherwise an
+`ArgumentError` is thrown.  The arrays are copied, so later changes to them do
+not affect the term.
+"""
+function SparseTerm(
+    coeff::Number,
+    bit_terms::AbstractVector{BitTerm.T},
+    indices::AbstractVector{<:Integer},
+    num_qubits::Integer,
+)
+    num_qubits >= 0 ||
+        throw(ArgumentError("num_qubits must be non-negative, got $num_qubits."))
+    sorted_bit_terms, sorted_indices = _sorted_term(num_qubits, bit_terms, indices)
+    return SparseTerm(
+        _Unchecked(),
+        ComplexF64(coeff),
+        # The `Vector` constructors copy, even when the input is already a `Vector`.
+        Vector{BitTerm.T}(sorted_bit_terms),
+        Vector{Int}(sorted_indices),
+        Int(num_qubits),
+    )
 end
 
 """
@@ -131,7 +178,9 @@ function Base.getindex(terms::SparseObservableTermVector, i::Integer)::SparseTer
             )
         end
 
+        # The C API guarantees the invariants, and `map` made fresh arrays.
         return SparseTerm(
+            _Unchecked(),
             ComplexF64(term.coeff.re, term.coeff.im),
             bit_terms,
             indices,
