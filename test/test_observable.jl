@@ -343,6 +343,9 @@ end
     indices[1] = 2
     @test term == expected
 
+    # No default constructor can bypass validation
+    @test length(methods(SparseTerm)) == 1
+
     # Invalid terms are rejected
     @test_throws ArgumentError SparseTerm(1, [BitTerm.X], [1, 2], 3)
     @test_throws ArgumentError SparseTerm(1, [BitTerm.X], [0], 3)

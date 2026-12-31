@@ -57,9 +57,6 @@ end
 
 Base.unsafe_convert(::Type{Ptr{QkObs}}, obs::SparseObservable) = _check_not_null(obs.ptr)
 
-# Selects the inner constructor that skips validation.
-struct _Unchecked end
-
 """
     SparseTerm
 
@@ -88,8 +85,7 @@ struct SparseTerm
 
     # Takes ownership of `bit_terms` and `indices`, which must already satisfy
     # the invariants checked by the public constructor.
-    SparseTerm(
-        ::_Unchecked,
+    global _unchecked_sparse_term(
         coeff::ComplexF64,
         bit_terms::Vector{BitTerm.T},
         indices::Vector{Int},
@@ -116,8 +112,7 @@ function SparseTerm(
     num_qubits >= 0 ||
         throw(ArgumentError("num_qubits must be non-negative, got $num_qubits."))
     sorted_bit_terms, sorted_indices = _sorted_term(num_qubits, bit_terms, indices)
-    return SparseTerm(
-        _Unchecked(),
+    return _unchecked_sparse_term(
         ComplexF64(coeff),
         # The `Vector` constructors copy, even when the input is already a `Vector`.
         Vector{BitTerm.T}(sorted_bit_terms),
@@ -179,8 +174,7 @@ function Base.getindex(terms::SparseObservableTermVector, i::Integer)::SparseTer
         end
 
         # The C API guarantees the invariants, and `map` made fresh arrays.
-        return SparseTerm(
-            _Unchecked(),
+        return _unchecked_sparse_term(
             ComplexF64(term.coeff.re, term.coeff.im),
             bit_terms,
             indices,
