@@ -43,6 +43,7 @@ include("parameter.jl")
 include("circuit.jl")
 include("target.jl")
 include("transpile.jl")
+include("bitterm.jl")
 include("observable.jl")
 include("dag.jl")
 
