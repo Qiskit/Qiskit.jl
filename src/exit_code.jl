@@ -33,6 +33,7 @@ function check_exit_code(
     error_string::Ptr{Cchar}=Ptr{Cchar}(C_NULL),
 )::Nothing
     code == QkExitCode_Success && return
+    # `_EXIT_CODE_MESSAGES` is generated into `lib/LibQiskit.jl`, which includes this file.
     summary = get(
         _EXIT_CODE_MESSAGES,
         code,

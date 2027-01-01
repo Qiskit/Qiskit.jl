@@ -164,14 +164,32 @@ function emit_wrapper(io::IO, fn::CFunction)
     println(io)
 end
 
+# The values of the `@cenum` named `name`, in source order.
+function cenum_values(body, name::Symbol)::Vector{Symbol}
+    for ex in body
+        ex isa Expr && ex.head === :macrocall && ex.args[1] === Symbol("@cenum") ||
+            continue
+        header = ex.args[3]
+        (header isa Expr ? header.args[1] : header) === name || continue
+        return [
+            value isa Expr ? value.args[1] : value for
+            value in ex.args[4].args if !(value isa LineNumberNode)
+        ]
+    end
+    error("no @cenum $name")
+end
+
 # Map each `QkExitCode` value other than success to the comment that documents it
-# in `qiskit/types.h`, with RST double backticks made single.  Stop if a value
-# has no comment, so that a new exit code never goes undescribed.
+# in `qiskit/types.h`.  RST double backticks become single, and a final period is
+# added where the header omits it.  Stop if a value has no comment, so that a new
+# exit code never goes undescribed, or if its comment uses markup that would reach
+# users verbatim.
 function collect_exit_code_messages(
     types_header::AbstractString,
 )::Vector{Pair{Symbol,String}}
     source = read(types_header, String)
-    m = match(r"enum QkExitCode\b[^{]*\{(.*?)\};"s, source)
+    # `[^{;]` keeps a forward declaration from matching the next enum's body.
+    m = match(r"enum QkExitCode\b[^{;]*\{(.*?)\};"s, source)
     m === nothing && error("no enum QkExitCode in $types_header")
     messages = Pair{Symbol,String}[]
     comment = String[]
@@ -179,9 +197,17 @@ function collect_exit_code_messages(
         line = strip(line)
         if (v = match(r"^(QkExitCode_\w+)\s*=", line)) !== nothing
             name = Symbol(v.captures[1])
-            isempty(comment) && error("$name has no comment in $types_header")
-            name === :QkExitCode_Success ||
-                push!(messages, name => replace(join(comment, " "), "``" => "`"))
+            isempty(comment) && error(
+                "$name has no comment in $types_header, " *
+                "or its comment is not a multi-line /** ... */ block",
+            )
+            if name !== :QkExitCode_Success
+                message = replace(join(comment, " "), "``" => "`")
+                occursin(r":\w+:`", message) &&
+                    error("the comment on $name uses an RST role: $message")
+                endswith(message, r"[.!?]") || (message *= ".")
+                push!(messages, name => message)
+            end
             empty!(comment)
         elseif startswith(line, "*") && !startswith(line, "*/")
             text = strip(lstrip(line, '*'))
@@ -213,6 +239,13 @@ function generate_checked(
     public_names = collect_public_names(body)
     reexported = filter(n -> !(n in wrapped_names), public_names)
     messages = collect_exit_code_messages(types_header)
+    # Clang.jl and this parser read the same enum.  A disagreement means one of
+    # them misread the header.
+    expected = filter(!=(:QkExitCode_Success), cenum_values(body, :QkExitCode))
+    first.(messages) == expected || error(
+        "the QkExitCode values in $types_header do not match LibQiskitUnchecked: " *
+        "$(first.(messages)) vs $expected",
+    )
     open(output, "w") do io
         println(
             io,
