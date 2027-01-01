@@ -167,8 +167,7 @@ end
 # The values of the `@cenum` named `name`, in source order.
 function cenum_values(body, name::Symbol)::Vector{Symbol}
     for ex in body
-        ex isa Expr && ex.head === :macrocall && ex.args[1] === Symbol("@cenum") ||
-            continue
+        ex isa Expr && ex.head === :macrocall && ex.args[1] === Symbol("@cenum") || continue
         header = ex.args[3]
         (header isa Expr ? header.args[1] : header) === name || continue
         return [
