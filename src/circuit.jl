@@ -33,29 +33,34 @@ end
 
 # Read one instruction into a `CircuitInstruction`.  `get_instruction!(ref)` must
 # write the instruction into `ref`, as the `qk_*_get_instruction` C functions do.
-function _read_instruction(get_instruction!)::CircuitInstruction
+# `clear` exists so that the tests can observe that the instruction is cleared.
+function _read_instruction(
+    get_instruction!;
+    clear=qk_circuit_instruction_clear,
+)::CircuitInstruction
     inst_ref = Ref(QkCircuitInstruction(C_NULL, C_NULL, C_NULL, C_NULL, 0, 0, 0))
     get_instruction!(inst_ref)
     inst = inst_ref[]
-    # The C instruction owns all the memory it points to, and
-    # `qk_circuit_instruction_clear` frees it at the end of this function.  So
-    # every read below must copy eagerly: `map` over the parameter pointers
-    # (`_read_param` copies unbound ones with `qk_param_copy`), the
-    # `Vector{Int}` constructors for qubits and clbits, and `unsafe_string` for
-    # the name.  Replacing any of them with something lazy (a view, a
-    # generator, a bare `unsafe_wrap`) would leave `retval` pointing at freed
-    # memory.
-    param_ptrs = unsafe_wrap(Array, inst.params, inst.num_params)
-    params = map(_read_param, param_ptrs)
-    retval = CircuitInstruction(
-        unsafe_string(inst.name),
-        # Widening `UInt32`->`Int` and the 0-based to 1-based shift both happen here.
-        Vector{Int}(unsafe_wrap(Array, inst.qubits, inst.num_qubits)) .+ 1,
-        Vector{Int}(unsafe_wrap(Array, inst.clbits, inst.num_clbits)) .+ 1,
-        params,
-    )
-    qk_circuit_instruction_clear(inst_ref)
-    return retval
+    # The C instruction owns all the memory it points to, and `clear` frees it
+    # before this function returns or throws.  So every read below must copy
+    # eagerly: `map` over the parameter pointers (`_read_param` copies unbound
+    # ones with `qk_param_copy`), the `Vector{Int}` constructors for qubits and
+    # clbits, and `unsafe_string` for the name.  Replacing any of them with
+    # something lazy (a view, a generator, a bare `unsafe_wrap`) would leave the
+    # result pointing at freed memory.
+    try
+        param_ptrs = unsafe_wrap(Array, inst.params, inst.num_params)
+        params = map(_read_param, param_ptrs)
+        return CircuitInstruction(
+            unsafe_string(inst.name),
+            # Widening `UInt32`->`Int` and the 0-based to 1-based shift both happen here.
+            Vector{Int}(unsafe_wrap(Array, inst.qubits, inst.num_qubits)) .+ 1,
+            Vector{Int}(unsafe_wrap(Array, inst.clbits, inst.num_clbits)) .+ 1,
+            params,
+        )
+    finally
+        clear(inst_ref)
+    end
 end
 
 """
