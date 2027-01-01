@@ -172,6 +172,170 @@ end
     @test_throws ArgumentError add_term!(SparseObservable(2), "XZ", [1])
 end
 
+@testset "SparseObservable term querying" begin
+    obs = SparseObservable(3)
+    @test hasproperty(obs, :terms)
+    @test :terms in propertynames(obs, true)
+    @test !applicable(length, obs)
+    @test !applicable(getindex, obs, 1)
+    @test !applicable(iterate, obs)
+
+    terms = obs.terms
+    @test terms isa AbstractVector{SparseTerm}
+    @test length(terms) === 0
+    @test firstindex(terms) == 1
+    @test lastindex(terms) == 0
+    @test isempty(eachindex(terms))
+    @test eltype(terms) === SparseTerm
+    @test iterate(terms) === nothing
+    @test collect(terms) == SparseTerm[]
+    @test_throws BoundsError terms[1]
+
+    # Unsorted labels and indices must come back paired and sorted, with
+    # identity positions omitted.
+    add_term!(obs, "ZIX", [3, 2, 1], 0.5)
+    add_term!(obs, [BitTerm.Y], [2], 0.25 + 0.5im)
+    add_term!(obs, "III", [1, 2, 3], 2)
+    @test length(terms) === 3
+    @test qk_obs_len(obs) == 3
+    @test firstindex(terms) == 1
+    @test lastindex(terms) == 3
+    @test collect(eachindex(terms)) == [1, 2, 3]
+
+    term = terms[begin]
+    @test term isa SparseTerm
+    @test term.coeff === ComplexF64(0.5)
+    @test term.bit_terms isa Vector{BitTerm.T}
+    @test term.bit_terms == [BitTerm.X, BitTerm.Z]
+    @test term.indices isa Vector{Int}
+    @test term.indices == [1, 3]
+    @test term.num_qubits === 3
+    @test bit_labels(term) == "XZ"
+
+    term = terms[2]
+    @test term.coeff === ComplexF64(0.25 + 0.5im)
+    @test term.bit_terms == [BitTerm.Y]
+    @test term.indices == [2]
+    @test term.num_qubits === 3
+    @test bit_labels(term) == "Y"
+
+    identity = terms[end]
+    @test identity.coeff === ComplexF64(2)
+    @test identity.bit_terms == BitTerm.T[]
+    @test identity.indices == Int[]
+    @test identity.num_qubits === 3
+    @test bit_labels(identity) == ""
+
+    @test_throws BoundsError terms[0]
+    @test_throws BoundsError terms[-1]
+    @test_throws BoundsError terms[4]
+    @test_throws BoundsError terms[typemax(UInt)]
+    @test terms[UInt32(1)].indices == [1, 3]
+
+    copies = collect(terms)
+    @test copies isa Vector{SparseTerm}
+    @test [bit_labels(t) for t in copies] == ["XZ", "Y", ""]
+    @test [t.coeff for t in terms] == ComplexF64[0.5, 0.25+0.5im, 2]
+    @test terms[1:2] == copies[1:2]
+    @test reverse(terms) == reverse(copies)
+    @test filter(t -> isempty(t.indices), terms) == [identity]
+    @test view(terms, 2:3) == copies[2:3]
+
+    # Distinguish the number of observable terms from the number of stored
+    # single-qubit operators, including an observable containing only identities.
+    obs2 = add_term!(SparseObservable(2), "II", [1, 2])
+    @test length(obs2.terms) == 1
+    @test qk_obs_len(obs2) == 0
+    @test bit_labels(obs2.terms[1]) == ""
+end
+
+@testset "SparseTerm bit labels" begin
+    obs = SparseObservable(9)
+    add_term!(obs, "XYZ+-rl01", 1:9)
+    term = obs.terms[1]
+    @test term.bit_terms == [
+        BitTerm.X,
+        BitTerm.Y,
+        BitTerm.Z,
+        BitTerm.PLUS,
+        BitTerm.MINUS,
+        BitTerm.RIGHT,
+        BitTerm.LEFT,
+        BitTerm.ZERO,
+        BitTerm.ONE,
+    ]
+    @test term.indices == collect(1:9)
+    @test bit_labels(term) == "XYZ+-rl01"
+end
+
+@testset "SparseTerm copies" begin
+    obs = add_term!(SparseObservable(3), "XZ", [1, 3], 0.5)
+    term = obs.terms[1]
+    other = obs.terms[1]
+    @test term.bit_terms !== other.bit_terms
+    @test term.indices !== other.indices
+    @test term == other
+    @test isequal(term, other)
+    @test hash(term) == hash(other)
+    @test term in obs.terms
+    @test other in Set([term])
+
+    # Preserve the coefficient's distinction between == and isequal.
+    negative_zero = SparseTerm(ComplexF64(0.5, -0.0), term.bit_terms, term.indices, 3)
+    @test term == negative_zero
+    @test !isequal(term, negative_zero)
+
+    # Changing any one field makes a distinct term.
+    for different in (
+        SparseTerm(1, term.bit_terms, term.indices, 3),
+        SparseTerm(0.5, [BitTerm.Y, BitTerm.Z], term.indices, 3),
+        SparseTerm(0.5, term.bit_terms, [2, 3], 3),
+        SparseTerm(0.5, term.bit_terms, term.indices, 4),
+    )
+        @test term != different
+        @test !isequal(term, different)
+    end
+
+    # Editing the Julia arrays cannot mutate the observable or another copy.
+    other.bit_terms[1] = BitTerm.Y
+    other.indices[1] = 2
+    @test term.bit_terms == [BitTerm.X, BitTerm.Z]
+    @test term.indices == [1, 3]
+    @test obs.terms[1] == term
+
+    # Appending terms may reallocate the observable's C buffers.
+    for _ in 1:100
+        add_term!(obs, "XYZ", [1, 2, 3])
+    end
+    @test bit_labels(term) == "XZ"
+    @test term.indices == [1, 3]
+
+    # Even freeing the observable cannot invalidate the copied term.
+    finalize(obs)
+    GC.gc()
+    @test term.coeff === ComplexF64(0.5)
+    @test bit_labels(term) == "XZ"
+    @test term.indices == [1, 3]
+    @test term.num_qubits == 3
+    @test_throws ArgumentError obs.terms[1]
+end
+
+@testset "SparseTerm show" begin
+    obs = add_term!(SparseObservable(3), "XZ", [1, 3], 0.5)
+    add_term!(obs, "+r", [1, 2], 0.25 - 0.5im)
+    add_term!(obs, "III", 1:3)
+    for term in obs.terms
+        @test eval(Meta.parse(repr(term))) == term
+    end
+
+    output = repr("text/plain", obs.terms[1])
+    @test startswith(output, "SparseTerm(")
+    @test contains(output, "coeff=")
+    @test contains(output, "bit_labels=\"XZ\"")
+    @test contains(output, "indices=[1, 3]")
+    @test contains(output, "num_qubits=3")
+end
+
 @testset "Base.show" begin
     obs = SparseObservable(3)
 

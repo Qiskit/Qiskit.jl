@@ -15,6 +15,22 @@
 
 Qiskit observable.  This is a wrapper of `QkObs`, which is similar to
 `SparseObservable` in Python.
+
+The read-only vector `obs.terms` reflects the observable's current terms.
+Use `length(obs.terms)` to count terms or iterate over `obs.terms` in
+insertion order. Indexing with `obs.terms[i]` returns an independent
+[`SparseTerm`](@ref) copy. Term indices are 1-based.
+
+```julia
+obs = SparseObservable(3)
+add_term!(obs, "XZ", [1, 3], 0.5)
+add_term!(obs, "Y", [2], 0.25)
+
+length(obs.terms)    # 2
+term = obs.terms[1]
+bit_labels(term)     # "XZ"
+term.indices         # [1, 3]
+```
 """
 mutable struct SparseObservable
     ptr::Ptr{QkObs}
@@ -40,6 +56,106 @@ function LibQiskit.qk_obs_free(obs::SparseObservable)::Nothing
 end
 
 Base.unsafe_convert(::Type{Ptr{QkObs}}, obs::SparseObservable) = _check_not_null(obs.ptr)
+
+"""
+    SparseTerm
+
+A single term of a [`SparseObservable`](@ref), obtained by indexing or
+iterating over `obs.terms`. Its fields are:
+
+- `coeff::ComplexF64`: the coefficient of the term.
+- `bit_terms::Vector{BitTerm.T}`: the non-identity single-qubit operators.
+- `indices::Vector{Int}`: the corresponding 1-based qubit indices, in
+  ascending order.
+- `num_qubits::Int`: the number of qubits of the full observable.
+
+The arrays returned from an observable are independent copies, not views.
+For an identity term, both arrays are empty.
+"""
+struct SparseTerm
+    coeff::ComplexF64
+    bit_terms::Vector{BitTerm.T}
+    indices::Vector{Int}
+    num_qubits::Int
+end
+
+"""
+    bit_labels(term::SparseTerm)::String
+
+Return the single-qubit labels of a term as a string. The `i`-th character
+acts on qubit `term.indices[i]`, as in `add_term!`. Identities are omitted,
+so the result is an empty string for an identity term.
+"""
+bit_labels(term::SparseTerm)::String = join(bit_label.(term.bit_terms))
+
+struct SparseObservableTermVector <: AbstractVector{SparseTerm}
+    observable::SparseObservable
+end
+
+Base.IndexStyle(::Type{SparseObservableTermVector}) = IndexLinear()
+Base.size(terms::SparseObservableTermVector) = (Int(qk_obs_num_terms(terms.observable)),)
+
+function Base.getproperty(obs::SparseObservable, sym::Symbol)
+    sym === :terms && return SparseObservableTermVector(obs)
+    return getfield(obs, sym)
+end
+
+function Base.propertynames(obs::SparseObservable, private::Bool=false)
+    (fieldnames(typeof(obs))..., :terms)
+end
+
+function Base.getindex(terms::SparseObservableTermVector, i::Integer)::SparseTerm
+    @boundscheck checkbounds(terms, i)
+    obs = terms.observable
+    term_ref = Ref{QkObsTerm}()
+
+    # Unlike a circuit instruction, QkObsTerm borrows the observable's
+    # buffers. Keep obs alive while we copy them; do not free the pointers.
+    GC.@preserve obs begin
+        qk_obs_term(obs, i - 1, term_ref)
+        term = term_ref[]
+        len = Int(term.len)
+
+        # Identity terms have no stored single-qubit operators or indices.
+        if len == 0
+            bit_terms = BitTerm.T[]
+            indices = Int[]
+        else
+            bit_terms = map(
+                t -> reinterpret(BitTerm.T, t),
+                unsafe_wrap(Array, term.bit_terms, len; own=false),
+            )
+            indices = map(
+                index -> Int(index) + 1,
+                unsafe_wrap(Array, term.indices, len; own=false),
+            )
+        end
+
+        return SparseTerm(
+            ComplexF64(term.coeff.re, term.coeff.im),
+            bit_terms,
+            indices,
+            Int(term.num_qubits),
+        )
+    end
+end
+
+_term_fields(t::SparseTerm) = (t.coeff, t.bit_terms, t.indices, t.num_qubits)
+
+Base.:(==)(a::SparseTerm, b::SparseTerm) = _term_fields(a) == _term_fields(b)
+Base.isequal(a::SparseTerm, b::SparseTerm) = isequal(_term_fields(a), _term_fields(b))
+Base.hash(t::SparseTerm, h::UInt) = hash(_term_fields(t), h)
+
+function Base.show(io::IO, term::SparseTerm)
+    print(io, "SparseTerm")
+    show(io, _term_fields(term))
+end
+
+function Base.show(io::IO, ::MIME"text/plain", term::SparseTerm)
+    print(io, "SparseTerm(coeff=", term.coeff, ", bit_labels=")
+    show(io, bit_labels(term))
+    print(io, ", indices=", term.indices, ", num_qubits=", term.num_qubits, ")")
+end
 
 # Validate one term against an observable on `num_qubits` qubits, and return its
 # bit terms and indices sorted by index.  `bit_terms` may hold `nothing` for an
@@ -237,4 +353,5 @@ function Base.show(io::IO, ::MIME"text/plain", obs::SparseObservable)
     end
 end
 
-export SparseObservable, add_term!
+export SparseObservable, SparseTerm, add_term!, bit_labels
+@compat public SparseObservableTermVector
