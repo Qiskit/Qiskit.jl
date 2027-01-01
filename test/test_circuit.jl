@@ -120,6 +120,8 @@
         io = IOBuffer()
         show(io, qc_freed)
         @test String(take!(io)) == "QuantumCircuit(NULL)"
+        show(io, MIME"text/plain"(), qc_freed)
+        @test String(take!(io)) == "QuantumCircuit(NULL)"
     end
 
     @testset "Unitful support" begin
@@ -196,5 +198,6 @@
         @test string(inst.params[1]) == "theta"
         @test inst.params[2:3] == [0.5, 0.25]
         @test inst.num_params == 3
+        @test inst.num_clbits == 0
     end
 end

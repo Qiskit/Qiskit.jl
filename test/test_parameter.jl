@@ -174,6 +174,10 @@
         io = IOBuffer()
         show(io, p2)
         @test String(take!(io)) == "Parameter(3.14)"
+
+        finalize(p2)
+        show(io, p2)
+        @test String(take!(io)) == "Parameter(NULL)"
     end
 
     @testset "Parameterized circuit gates" begin

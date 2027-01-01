@@ -160,7 +160,10 @@ function Base.show(io::IO, node::DAGNode)
         print(io, ", clbits=$(node.clbits)")
     end
     if !isempty(node.params)
-        print(io, ", params=$(node.params)")
+        # Interpolating the vector would print its element type as well.
+        print(io, ", params=[")
+        join(io, (sprint(show, p; context=io) for p in node.params), ", ")
+        print(io, "]")
     end
     print(io, ")")
 end
