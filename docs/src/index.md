@@ -53,7 +53,9 @@ Parts of the C API without a Julia wrapper yet can be called through
 [`Qiskit.LibQiskit`](@ref).  Its functions mirror C except in error handling:
 a failing exit code throws an exception, and an `error` out-parameter is
 dropped because its message goes into that exception.  Indices are 0-based, as
-in C.  The wrapper types can be passed in place of C pointers.
+in C.  The wrapper types can be passed in place of C pointers.  A pointer
+returned by C is the caller's to free, or to hand to a wrapper type, which
+then owns it.
 
 ```jldoctest
 julia> using Qiskit, Qiskit.LibQiskit

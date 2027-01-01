@@ -56,7 +56,7 @@ function Base.getproperty(obj::TranspileOptions, sym::Symbol)
     elseif sym in (:optimization_level, :seed, :approximation_degree)
         getfield(getfield(obj, :options), sym)
     else
-        getfield(obj, sym)
+        throw(ArgumentError("Unknown TranspileOptions property: $sym"))
     end
 end
 
