@@ -217,9 +217,23 @@ function transpile(
     opts = options === nothing ? Ptr{QkTranspileOptions}(C_NULL) : Ref(options.options)
     result_ref = Ref(QkTranspileResult(C_NULL, C_NULL))
     qk_transpile(qc, target, opts, result_ref)
-    circuit = QuantumCircuit(result_ref[].circuit)
-    layout = TranspileLayout(result_ref[].layout)
-    return TranspileResult(circuit, layout)
+    return _adopt(result_ref[])
+end
+
+# Take ownership of both pointers in `result`.  If the circuit cannot be
+# adopted, free the layout, which would otherwise have no owner.  `free_layout`
+# exists so that the tests can observe that free.
+function _adopt(
+    result::QkTranspileResult;
+    free_layout=qk_transpile_layout_free,
+)::TranspileResult
+    circuit = try
+        QuantumCircuit(result.circuit)
+    catch
+        free_layout(result.layout)
+        rethrow()
+    end
+    return TranspileResult(circuit, TranspileLayout(result.layout))
 end
 
 export TranspileLayout, TranspileOptions, TranspileResult, transpile
