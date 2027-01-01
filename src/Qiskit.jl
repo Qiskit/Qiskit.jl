@@ -29,9 +29,10 @@ in the exception.  Every other name is `Qiskit.LibQiskitUnchecked`'s, unchanged.
 
 Arguments and indices follow the C API, so qubit indices are 0-based.  The
 wrapper types (`QuantumCircuit`, `Target`, etc.) can be passed where the C API
-expects a pointer.  The `qk_*_free` functions and `qk_target_add_instruction`
-take ownership of such a pointer.  Their methods for the wrapper types clear
-the wrapper's pointer too, so it is not freed a second time.
+expects a pointer.  The `qk_*_free` functions, `qk_target_add_instruction`
+and `qk_transpile_state_layout_set` take ownership of such a pointer.  Their
+methods for the wrapper types clear the wrapper's pointer too, so it is not
+freed a second time.
 """
 LibQiskit
 
