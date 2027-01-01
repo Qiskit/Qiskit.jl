@@ -72,6 +72,31 @@
         @test qc.num_instructions == 0
     end
 
+    @testset "An instruction that cannot be read is still cleared" begin
+        qc = QuantumCircuit(1)
+        qc.h(1)
+        original = Ref{QkCircuitInstruction}()
+        function get_instruction!(ref)
+            qk_circuit_get_instruction(qc, 0, ref)
+            original[] = ref[]
+            # A NULL name makes `unsafe_string` throw partway through the read.
+            i = ref[]
+            ref[] = QkCircuitInstruction(
+                C_NULL,
+                i.qubits,
+                i.clbits,
+                i.params,
+                i.num_qubits,
+                i.num_clbits,
+                i.num_params,
+            )
+        end
+        cleared = Ref(false)
+        clear(_) = (cleared[]=true; qk_circuit_instruction_clear(original))
+        @test_throws ArgumentError Qiskit._read_instruction(get_instruction!; clear)
+        @test cleared[]
+    end
+
     @testset "data is a 1-based AbstractVector" begin
         qc = QuantumCircuit(2, 1)
         qc.h(1)
