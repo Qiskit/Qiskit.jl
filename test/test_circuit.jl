@@ -92,7 +92,7 @@
             )
         end
         cleared = Ref(false)
-        clear(_) = (cleared[] = true; qk_circuit_instruction_clear(original))
+        clear(_) = (cleared[]=true; qk_circuit_instruction_clear(original))
         @test_throws ArgumentError Qiskit._read_instruction(get_instruction!; clear)
         @test cleared[]
     end
