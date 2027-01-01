@@ -121,9 +121,13 @@
         qk_transpile(qc, target, C_NULL, raw)
 
         # Without a circuit, the layout has no owner, so adopting frees it.
+        freed = Ptr{QkTranspileLayout}[]
+        free_layout(ptr) = (push!(freed, ptr); qk_transpile_layout_free(ptr))
         @test_throws "Ptr{QkCircuit} is NULL." Qiskit._adopt(
-            QkTranspileResult(C_NULL, raw[].layout),
+            QkTranspileResult(C_NULL, raw[].layout);
+            free_layout,
         )
+        @test freed == [raw[].layout]
         # Without a layout, the circuit is already wrapped, so the GC frees it.
         @test_throws "Ptr{QkTranspileLayout} is NULL." Qiskit._adopt(
             QkTranspileResult(raw[].circuit, C_NULL),

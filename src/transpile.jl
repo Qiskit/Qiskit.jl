@@ -214,12 +214,16 @@ function transpile(
 end
 
 # Take ownership of both pointers in `result`.  If the circuit cannot be
-# adopted, free the layout, which would otherwise have no owner.
-function _adopt(result::QkTranspileResult)::TranspileResult
+# adopted, free the layout, which would otherwise have no owner.  `free_layout`
+# exists so that the tests can observe that free.
+function _adopt(
+    result::QkTranspileResult;
+    free_layout=qk_transpile_layout_free,
+)::TranspileResult
     circuit = try
         QuantumCircuit(result.circuit)
     catch
-        qk_transpile_layout_free(result.layout)
+        free_layout(result.layout)
         rethrow()
     end
     return TranspileResult(circuit, TranspileLayout(result.layout))
