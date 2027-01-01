@@ -14,6 +14,33 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
 jobs:
+  # The repository ruleset requires only this job, so adding, removing or
+  # renaming any other job here never needs a settings change.  Keep `needs`
+  # listing every other job in this file.
+  finalize:
+    name: Finalize
+    runs-on: ubuntu-latest
+    needs:
+      - test
+      - downgrade
+      - format
+      - docs
+    # A job skipped because a dependency failed counts as passing a required
+    # check, so this must run on failure too.  It is skipped on cancellation,
+    # which a superseding run will replace.
+    if: ${{ !cancelled() }}
+    steps:
+      - name: Check that every required job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != success ]; then
+              echo "A required job did not succeed.  See the other jobs in this run." >&2
+              exit 1
+            fi
+          done
   test:
     name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ matrix.arch }}
     runs-on: ${{ matrix.os }}
